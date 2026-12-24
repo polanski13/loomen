@@ -38,7 +38,7 @@ const show = async name => {
   }, () => {});
   screen?.close();
   screen = undefined;
-  const canvas = document.createElement('canvas'), slow = setTimeout(() => tell('Loading the engine, 1.2 MB'), 400);
+  const canvas = document.createElement('canvas'), slow = setTimeout(() => tell('Loading the engine'), 400);
   canvas.tabIndex = 0;
   canvas.setAttribute('aria-label', scene.about);
   find('stage').querySelector('canvas').replaceWith(canvas);

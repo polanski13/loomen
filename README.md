@@ -4,9 +4,9 @@
 
 Loom describes a screen in a `.loom` file and draws it natively on Apple platforms. Loomen compiles the same Swift engine to WebAssembly and draws the same files on a web page. The goal is that a screen looks and behaves in the browser the way it does on a Mac.
 
-This is an unofficial project and is not affiliated with Telegram. It is early work: the engine builds and passes its tests, and there is a demo page you can build and open.
+This is an unofficial project and is not affiliated with Telegram. It is early work: the engine builds and passes its tests, and there is a **[live demo](https://polanski13.github.io/loomen/)**.
 
-![The demo page: a list of scenes, the Inbox scene running, and its source](demo/preview.jpg)
+[![The demo page: a list of scenes, the Inbox scene running, and its source](demo/preview.jpg)](https://polanski13.github.io/loomen/)
 
 ## How it works
 
@@ -57,7 +57,7 @@ node tools/shaders.mjs
 
 ## Demo
 
-After the build above:
+The demo runs at [polanski13.github.io/loomen](https://polanski13.github.io/loomen/). To run it on your computer, after the build above:
 
 ```bash
 tools/pack.sh
