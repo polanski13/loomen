@@ -130,8 +130,10 @@ if portableOnly {
 }
 
 if ProcessInfo.processInfo.environment["LOOM_PLAYER"] != nil {
-    let small = ["-Osize", "-Xfrontend", "-disable-reflection-metadata", "-Xfrontend", "-disable-implicit-string-processing-module-import"]
-    let parts: Set<String> = ["LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomCore"]
+    let compiler = ProcessInfo.processInfo.environment["LOOM_COMPILER"] != nil
+    let small = ["-Osize", "-Xfrontend", "-disable-implicit-string-processing-module-import"] + (compiler ? [] : ["-Xfrontend", "-disable-reflection-metadata"])
+    let core: Set<String> = ["LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomCore"]
+    let parts = compiler ? core.union(["LoomCompiler"]) : core
     package.targets = package.targets.filter { parts.contains($0.name) }
     for target in package.targets {
         target.dependencies.append("LoomFoundation")
@@ -139,5 +141,10 @@ if ProcessInfo.processInfo.environment["LOOM_PLAYER"] != nil {
     }
     package.targets.first { $0.name == "LoomCore" }?.exclude = ["InspectionSymbols.swift", "ScreenHeader.swift"]
     package.targets.append(.target(name: "LoomFoundation", swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("Extern"), .unsafeFlags(small)]))
-    package.products = ["LoomCore", "LoomFoundation"].map { .library(name: $0, targets: [$0]) }
+    package.products = (["LoomCore", "LoomFoundation"] + (compiler ? ["LoomCompiler"] : [])).map { .library(name: $0, targets: [$0]) }
+    if let target = package.targets.first(where: { $0.name == "LoomCompiler" }) {
+        target.resources = nil
+        target.dependencies = ["LoomGeometry", "LoomCore", "LoomGame", "LoomFoundation"]
+        target.exclude = ["Docs", "DocCatalog.swift", "Completion.swift", "LanguageCompletion.swift", "CompletionIndex.swift", "DocIndex.swift", "DocIndexSources.swift", "Docs.swift", "DocsLookup.swift", "Formatter.swift", "ScreenBuild.swift", "ShaderBuild.swift", "StructuralEditing.swift", "ElementSource.swift"]
+    }
 }

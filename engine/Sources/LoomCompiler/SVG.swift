@@ -20,10 +20,14 @@ public enum LoomSVG {
         return (LoomVector(builder.c), builder.warnings)
     }
 
+    #if LOOM_PLAYER
+    public static func bundleResource(_: String) -> String? { nil }
+    #else
     public static func bundleResource(_ name: String) -> String? {
         guard isSafeResourceName(name), let path = Bundle.main.path(forResource: name, ofType: nil) else { return nil }
         return try? String(contentsOfFile: path, encoding: .utf8)
     }
+    #endif
 
     public static func isSafeResourceName(_ name: String) -> Bool {
         !name.isEmpty && name.count <= 256 && !name.hasPrefix("/") && !name.contains("..") && !name.contains("\\") && !name.contains(":")

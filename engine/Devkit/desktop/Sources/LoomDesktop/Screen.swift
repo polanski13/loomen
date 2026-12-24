@@ -5,7 +5,7 @@ import LoomCore
 final class Screen: LoomRuntimeDelegate {
     private(set) lazy var session = open()
     let document: Document
-    private let state: [String: Value]
+    var state: [String: Value]
     private let libraries: LoomLibraries
     private let rightToLeft: Bool
     let clock: Clock

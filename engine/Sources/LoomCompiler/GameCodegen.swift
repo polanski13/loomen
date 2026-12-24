@@ -1,7 +1,9 @@
 import Foundation
 import LoomCore
 import LoomGame
+#if !LOOM_PLAYER
 import LoomTiledImport
+#endif
 
 extension Codegen {
     static let camera2DKinds: Set<String> = ["follow", "fixed"]
@@ -224,11 +226,15 @@ extension Codegen {
         var pixels: [String: Value] = [:]
         if let tiled = values["tiled"] {
             guard values.count == 1, let text = tiled.asString else { throw error("tilemap tiled: takes the map alone (Tiled JSON or a .tmj path)", loc) }
+            #if LOOM_PLAYER
+            throw error("tilemap tiled: maps from Tiled are read only on a computer, not in the browser: \(text.count) characters", loc)
+            #else
             let source = try tiledText(text, loc)
             guard source.utf8.count <= LoomTiled.maxBytes else { throw error("tilemap tiled: map is larger than \(LoomTiled.maxBytes >> 20) MB", loc) }
             let map = try LoomTiled.parse(source)
             for ts in map.tilesets { if let art = try pixelsValue(named: ts.image, loc) { pixels[ts.image] = art } }
             return LoomGameValues.tilemap(map, pixels: pixels)
+            #endif
         }
         guard let image = values["tileset"]?.asString, !image.isEmpty else { throw error("tilemap tileset: names a pixels declaration or an image", loc) }
         guard let (tw, th) = Codegen.size2(values["tile"], 16), tw >= 1, th >= 1, tw <= 1024, th <= 1024 else { throw error("tilemap tile: is a size or [width, height] in pixels", loc) }

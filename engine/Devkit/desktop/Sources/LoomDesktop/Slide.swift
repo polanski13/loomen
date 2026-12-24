@@ -46,11 +46,11 @@ struct Slide {
 }
 
 extension Element {
-    fileprivate var across: Bool { kind == .hscroll }
+    var across: Bool { kind == .hscroll }
     fileprivate var limit: Double { across ? max(0, Double(contentSize.width - frame.width)) : Double(maxScrollOffset) }
     fileprivate var span: Double { Double(across ? frame.width : frame.height) }
 
-    fileprivate var place: Double {
+    var place: Double {
         get { Double(across ? scrollOffset.x : scrollOffset.y) }
         set { if across { scrollOffset.x = CGFloat(newValue) } else { scrollOffset.y = CGFloat(newValue) } }
     }

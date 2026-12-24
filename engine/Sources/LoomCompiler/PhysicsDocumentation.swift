@@ -21,6 +21,7 @@ extension Codegen {
     }
 }
 
+#if !LOOM_PLAYER
 extension LoomDocCatalog {
     private static let descriptions: [String: (String, String)] = [
         "pressure": ("number", "Target area or enclosed volume as a multiple of rest size. Default 1."),
@@ -208,3 +209,4 @@ extension LoomDocCatalog {
                             sourceLocation: .languageDoc(topic: "physics", section: "Physics"))
     }
 }
+#endif

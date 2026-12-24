@@ -19,7 +19,7 @@ This is an unofficial project and is not affiliated with Telegram. It is early w
 
 Each frame is recorded as a list of commands and compared with the previous one. Only the areas that differ are drawn again.
 
-Screens are compiled ahead of time, so the browser build does not carry the Loom compiler.
+Screens are compiled ahead of time, so the engine does not carry the Loom compiler. The compiler is a second file, 1.14 MB with Brotli, and the demo loads it only when you press Edit.
 
 ## Status
 
@@ -31,10 +31,7 @@ Done:
 - glass, with shaders generated from Loom's own Metal source
 - scrolling: finished rows are kept as pictures and moved instead of being drawn again; glass, moving pictures and anything else that animates is drawn on top of them
 - touch: taps, drags, flicks that roll on, the pull at the edge, long holds, the phone keyboard
-
-In progress:
-
-- a playground where you can edit a screen and see it change
+- editing a screen in the browser: the picture follows every key and keeps its scroll position and values
 
 Not there yet:
 
@@ -50,10 +47,11 @@ You need a Mac with Apple silicon, Xcode and Node.js.
 ```bash
 tools/setup.sh
 tools/build.sh
+tools/compiler.sh
 node tools/shaders.mjs
 ```
 
-`setup.sh` downloads Swift 6.4.4, its WebAssembly SDK and `wasm-opt`, and verifies them. Everything goes into `.toolchain` and `build` inside this folder. `build.sh` writes `build/LoomWeb.wasm`. `shaders.mjs` writes the WebGL version of the glass shaders.
+`setup.sh` downloads Swift 6.4.4, its WebAssembly SDK and `wasm-opt`, and verifies them. Everything goes into `.toolchain` and `build` inside this folder. `build.sh` writes `build/LoomWeb.wasm`, `compiler.sh` writes `build/LoomCompile.wasm`. `shaders.mjs` writes the WebGL version of the glass shaders.
 
 `node tools/size.mjs build/LoomWeb.wasm 1.25` prints the size of the engine and fails if it is over 1.25 MB with Brotli.
 
@@ -69,13 +67,15 @@ node tools/serve.mjs
 
 Open http://localhost:4174. The page has five scenes with their source next to them. Two of them, Motion and Controls, are Loom's own screens and run unchanged. `pack.sh` builds Loom's compiler for the Mac the first time, which takes a few minutes.
 
+Press Edit to change a scene. The code is compiled as you type, in a separate thread. While it has a mistake, the last working picture stays and the message is shown under its line. The changed screen is kept in the address, so the link opens it as you left it, and nothing is sent to a server. An edited screen can import Loom's built-in `loom:` modules, but not other files.
+
 ## Compared with React
 
 The same screen, a list of 1,000 rows under a glass bar, written in Loom ([inbox.loom](demo/screens/inbox.loom)) and in React 19 with plain CSS ([react.jsx](tools/versus/react.jsx)).
 
 | | Loomen | React |
 | --- | --- | --- |
-| Download with Brotli | 1,331 KB | **54 KB** |
+| Download with Brotli | 1,333 KB | **54 KB** |
 | List visible, 50 Mbps | 450 ms | **93 ms** |
 | List visible, 9 Mbps | 1,800 ms | **228 ms** |
 | Scrolling 40 rows, work per frame | 8.8 | **4.7** |
@@ -97,14 +97,16 @@ To repeat it, run `npm install` in `tools/versus`, then `node tools/versus/run.m
 
 | Command | What it checks |
 | --- | --- |
-| `node --test engine/Devkit/web/tests` | the page: recording, redrawing, text, pictures |
+| `node --test engine/Devkit/web/tests/*.test.mjs demo/tests/*.test.mjs` | the page: recording, redrawing, text, pictures, the editor's keys and links |
 | `tools/test-desktop.sh` | the renderer |
 | `tools/test-native.sh` | the engine on a Mac |
 | `tools/test-build.sh && node --stack-size=3900 tools/test-run.mjs` | the engine's tests inside WebAssembly |
+| `node --stack-size=3900 tools/compiler-check.mjs` | the compiler in the browser gives the same bytes and the same messages as the one on a Mac, on every screen here and on 300 spoiled ones |
 | `node tools/demo-page.mjs` | the demo page: tabs, keys, theme, resizing, seven window widths |
+| `node tools/demo-edit.mjs` | the editor: changes, mistakes, keys, undo, links, random typing |
 | `node tools/demo-check.mjs` | after random scrolling, clicks and keys, every picture is the same as one drawn from nothing |
 | `node tools/demo-touch.mjs` | the demo under a finger on four phone sizes: taps, drags, flicks, edges, the slider, the field |
-| `node tools/demo-webkit.mjs` | the demo in Safari's engine: random actions and the same picture comparison |
+| `node tools/demo-webkit.mjs` | the demo in Safari's engine: random actions, editing and the same picture comparison |
 | `tools/twin/run.sh` | dates, numbers and text functions give the same results as Apple's Foundation |
 
 ## Changes to Loom

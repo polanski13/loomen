@@ -60,5 +60,29 @@ await wait(400);
 for (const key of [' ', 'ArrowRight']) canvas().dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
 await wait(200);
 if (loomen.screen.value('playing') !== false || loomen.screen.value('current') !== 1) wrong.push('space and the arrow do not reach the player');
+{
+  const find = id => document.getElementById(id), until = async (truth, name) => {
+    for (let turn = 0; turn < 300; turn++) if (truth()) return; else await wait(20);
+    wrong.push(`${name} did not happen`);
+  };
+  const type = (from, to, text) => {
+    find('field').focus();
+    find('field').setSelectionRange(from, to);
+    document.execCommand('insertText', false, text);
+  };
+  find('edit').click();
+  await until(() => find('field') && !/loading/.test(find('name').textContent), 'loading the editor');
+  const source = find('field').value, title = source.indexOf('Library');
+  type(title, title + 7, 'Records');
+  await until(() => location.hash.startsWith('#player~') && find('field').value.includes('Records'), 'a change');
+  if (loomen.screen.value('current') !== 1) wrong.push('a change forgets the song');
+  await wait(300);
+  const { points, blank } = compare();
+  if (points > 4 || blank) wrong.push(`after a change ${points} points are not as drawn from nothing`);
+  type(0, 0, 'Tex(');
+  await until(() => !find('fault').hidden && find('fault').textContent.startsWith('Line 1: '), 'showing a mistake');
+  find('reset').click();
+  await until(() => find('field').value === source && location.hash === '#player' && find('fault').hidden, 'going back to the original');
+}
 wrong.push(...faults);
-return wrong.length ? `failed: ${wrong.length} faults, ${wrong.join('; ').slice(0, 700)}` : `ok: ${pictures} pictures, ${moves} random actions, clicks, flicks and keys in ${document.documentElement.dataset.theme}, WebKit ${navigator.userAgent.match(/WebKit\/(\S+)/)[1]}`;
+return wrong.length ? `failed: ${wrong.length} faults, ${wrong.join('; ').slice(0, 700)}` : `ok: ${pictures} pictures, ${moves} random actions, clicks, flicks, keys and editing in ${document.documentElement.dataset.theme}, WebKit ${navigator.userAgent.match(/WebKit\/(\S+)/)[1]}`;

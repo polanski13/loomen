@@ -48,6 +48,20 @@ enum Web {
         }
     }
 
+    static func reload(_ arguments: [String]) -> Bool {
+        guard let old = screen else { return open(arguments) }
+        do {
+            let made = try make(arguments, as: "")
+            made.take(over: old)
+            screen = made
+            loom_host_redraw()
+            return true
+        } catch {
+            report(text(error))
+            return false
+        }
+    }
+
     static func find(_ path: String) -> (screen: Screen, name: String)? {
         guard let mark = path.lastIndex(of: "/") else { return screen.map { ($0, path) } }
         return inner[String(path[..<mark])].map { ($0, String(path[path.index(after: mark)...])) }
@@ -67,6 +81,12 @@ private func range(_ start: UInt32, _ end: UInt32) -> Range<Int>? { start == .ma
 @_cdecl("loom_web_open")
 public func webOpen() -> Bool {
     Web.open(Web.input().split(separator: "\n").map(String.init))
+}
+
+@_expose(wasm, "loom_web_reload")
+@_cdecl("loom_web_reload")
+public func webReload() -> Bool {
+    Web.reload(Web.input().split(separator: "\n").map(String.init))
 }
 
 @_expose(wasm, "loom_web_dress")

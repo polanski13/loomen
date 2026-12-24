@@ -81,6 +81,10 @@ export const open = async (canvas, module, { files, more, steady = false, base =
       cancelAnimationFrame(pending);
       tick(started);
     },
+    reload(next = options) {
+      surface.forget();
+      return Boolean(send(next.join('\n'), api => api.loom_web_reload()));
+    },
     dress(theme) {
       surface.forget();
       return send(theme, api => api.loom_web_dress());
