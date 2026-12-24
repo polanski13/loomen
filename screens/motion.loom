@@ -1,0 +1,105 @@
+title "Motion"
+state shown = true
+state items = [1, 2, 3]
+state next = 4
+state flipped = false
+state springy = false
+state run = 0
+state selected = 0
+state expanded = false
+state progress = 0.5
+state count = 0
+
+component Demo(title, note) {
+    VStack(spacing: 6, alignment: .leading) {
+        Text(title).font(.headline)
+        Text(note).font(.caption).color(.secondary)
+        VStack(spacing: 10, alignment: .leading) { content }.padding(14).background(.card).cornerRadius(14).fillWidth()
+    }
+}
+
+component Chip(n) {
+    ZStack { Text("\(n)").font(.headline).color(.accentText) }.frame(width: 44, height: 44).background(hsl(n * 47 % 360, 60, 55)).cornerRadius(10)
+}
+
+ScrollView {
+    VStack(spacing: 22, alignment: .leading) {
+        VStack(spacing: 4, alignment: .leading) {
+            Text("Motion").font(.largeTitle)
+            Text("Transitions, springs, keyframes, matched geometry and content transitions").color(.secondary)
+        }
+
+        Demo(title: "Transitions", note: "if/for children appear and leave with fade, pop, slide, bounce and grow|shrink") {
+            HStack(spacing: 8) {
+                Button(shown ? "Hide" : "Show") { withAnimation(0.3) { shown = !shown } }.id("transition.toggle")
+                Button("Insert") { withAnimation(0.3) { items = [next] + items; next += 1 } }.id("transition.insert")
+                Button("Remove") { withAnimation(0.3) { if count(items) > 0 { items.remove(at: count(items) - 1) } } }.id("transition.remove")
+                Button("Shuffle") { withAnimation(0.35) { items = sortBy(items, x => random(x * 7 + next)) ; next += 1 } }.id("transition.shuffle")
+            }
+            HStack(spacing: 10) {
+                if shown { Text("fade").padding(8).background(.surface).cornerRadius(8).transition(.fade) }
+                if shown { Text("pop").padding(8).background(.surface).cornerRadius(8).transition(.pop) }
+                if shown { Text("slide").padding(8).background(.surface).cornerRadius(8).transition(.slide) }
+                if shown { Text("bounce").padding(8).background(.surface).cornerRadius(8).transition(.bounce) }
+            }.frame(height: 40)
+            HStack(spacing: 8) {
+                for n in items key n { Chip(n: n).transition("grow|shrink").animation(.snappy) }
+            }.frame(height: 48).id("keyed")
+        }
+
+        Demo(title: "Springs and curves", note: "animation(.spring / .bouncy / .smooth / .snappy), spring(response:bounce:) and cubic curves; tap to run") {
+            for c in ["spring", "bouncy", "smooth", "snappy", "easeInOut", "linear"] key c {
+                HStack(spacing: 10) {
+                    Text(c).font(.caption).monospaced().frame(width: 76)
+                    ZStack(alignment: .leading) {
+                        Circle().fill(.accent).frame(width: 18, height: 18).offset(x: springy ? 220 : 0).animation(duration: 0.8, curve: c)
+                    }.frame(width: 240, height: 18)
+                }
+            }
+            Button("Run") { springy = !springy }.id("springs.run")
+        }
+
+        Demo(title: "3D flip", note: "rotation3D with perspective and backface(false) for a two-sided card") {
+            ZStack {
+                ZStack { Text("Front").font(.title).color(.accentText) }.frame(width: 160, height: 96).background(.accent).cornerRadius(14).backface(false).rotation3D(flipped ? 180 : 0, axis: "y", perspective: 600).animation(.spring)
+                ZStack { Text("Back").font(.title).color("#ffffff") }.frame(width: 160, height: 96).background(.purple).cornerRadius(14).backface(false).rotation3D(flipped ? 0 : -180, axis: "y", perspective: 600).animation(.spring)
+            }.onTap { flipped = !flipped }.id("flip")
+        }
+
+        Demo(title: "Keyframes", note: "keyframes(scale:rotation:opacity:x:y:times:) timelines, replayed by restart: and scrubbed by a slider") {
+            HStack(spacing: 24) {
+                Rect().fill(.orange).frame(width: 44, height: 44).cornerRadius(10).keyframes(scale: [1, 1.4, 0.8, 1], rotation: [0, 90, 180, 360], times: [0, 0.3, 0.7, 1], duration: 1.2, restart: run).id("keyframes")
+                Circle().fill(.green).frame(width: 20, height: 20).keyframes(y: [0, -30, 0], duration: 0.8, repeat: true, curve: "easeInOut").id("bounce")
+                Rect().fill(.accent).frame(width: 40, height: 40).cornerRadius(8).keyframes(scale: [0.5, 1.2, 1], rotation: [0, 180, 360], times: [0, 0.6, 1], duration: 1).scrub(by: progress).id("scrub")
+            }.frame(height: 70)
+            HStack(spacing: 10) {
+                Button("Replay") { run += 1 }
+                Slider(value: $progress).frame(width: 180)
+            }
+        }
+
+        Demo(title: "matchedGeometry", note: "The selection pill moves between items because both share one matchedGeometry id") {
+            HStack(spacing: 4) {
+                for n, i in ["All", "Unread", "Personal", "Bots"] key n {
+                    ZStack {
+                        if selected == i { Rect().fill(.accent).cornerRadius(14).frame(height: 28).fillWidth().matchedGeometry("pill").animation(.snappy) }
+                        Text(n).color(selected == i ? .accentText : .text).padding(h: 12)
+                    }.frame(height: 28).onTap { withAnimation(0.3) { selected = i } }
+                }
+            }.id("matched")
+        }
+
+        Demo(title: "Reveal and content transitions", note: "A container that grows to reveal content, and a text that pushes its new value in") {
+            VStack(spacing: 8, alignment: .leading) {
+                HStack { Text("Details"); Spacer(); Text(expanded ? "▲" : "▼").color(.secondary) }.onTap { withAnimation(0.3) { expanded = !expanded } }
+                if expanded {
+                    Text("The parent stack animates its height while this paragraph fades in, so nothing jumps.").color(.secondary).transition(.fade)
+                }
+            }.padding(10).background(.surface).cornerRadius(10).clip().id("reveal")
+            HStack(spacing: 10) {
+                Text("\(count)").font(.title).contentTransition("push").id("push")
+                Button("Next") { count += 1 }
+            }
+        }
+    }.padding(20)
+}.background(.surface)

@@ -1,0 +1,100 @@
+title "Player"
+state songs = [
+    ["id": 0, "name": "Low Tide", "by": "Harbour Lights", "long": 214, "hue": 205],
+    ["id": 1, "name": "Paper Lanterns", "by": "Mika Orne", "long": 187, "hue": 18],
+    ["id": 2, "name": "Second Winter", "by": "The Long Field", "long": 251, "hue": 265],
+    ["id": 3, "name": "Copper Wire", "by": "Ada Quill", "long": 199, "hue": 38],
+    ["id": 4, "name": "Greenhouse", "by": "Slow Orchard", "long": 233, "hue": 140],
+    ["id": 5, "name": "North Platform", "by": "Night Trains", "long": 176, "hue": 330]
+]
+state current = 0
+state open = false
+state playing = true
+state place = 0.32
+state liked = [2]
+
+func clock(seconds) = "\(floor(seconds / 60)):\(floor(seconds % 60) < 10 ? "0" : "")\(floor(seconds % 60))"
+func step(by) { withAnimation(0.35) { current = (current + by + count(songs)) % count(songs); place = 0 } }
+func like(id) { withAnimation(0.25) { liked = contains(liked, id) ? filter(liked, x => x != id) : liked + [id] } }
+
+on key(name) {
+    if name == "space" { playing = !playing }
+    if name == "left" { step(-1) }
+    if name == "right" { step(1) }
+    if name == "escape" { withAnimation(0.4) { open = false } }
+}
+
+component Cover(it, side, round) {
+    ZStack {
+        Circle().fill(hsl(it.hue + 30, 80, 78)).frame(width: side * 0.62, height: side * 0.62).offset(x: side * 0.16, y: side * -0.12)
+        Circle().fill(hsl(it.hue - 14, 62, 36)).frame(width: side * 0.86, height: side * 0.86).offset(x: side * -0.2, y: side * 0.34)
+    }.frame(width: side, height: side).gradient(colors: [hsl(it.hue, 70, 66), hsl(it.hue + 18, 64, 46)], angle: 70).cornerRadius(round).clip()
+}
+
+component Bars() {
+    HStack(spacing: 2, alignment: .bottom) {
+        for i in range(4) key i {
+            Rect().fill(.accent).frame(width: 3, height: 14).cornerRadius(1.5).keyframes(scaleY: [[0.3, 1, 0.5, 0.3], [0.9, 0.4, 1, 0.9], [0.5, 0.8, 0.3, 0.5], [1, 0.5, 0.7, 1]][i], duration: 0.9, repeat: true)
+        }
+    }.frame(width: 20, height: 14)
+}
+
+component Press(icon, size, side) {
+    ZStack { Image(icon).frame(width: size, height: size) }.frame(width: side, height: side).glass(radius: side / 2, interactive: true)
+}
+
+ZStack(alignment: .bottom) {
+    let song = songs[current]
+    ScrollView {
+        VStack(spacing: 2, alignment: .leading) {
+            Text("Library").font(.largeTitle).padding(h: 10, v: 12)
+            for it in songs key it.id {
+                HStack(spacing: 12) {
+                    Cover(it: it, side: 52, round: 10)
+                    VStack(spacing: 2, alignment: .leading) {
+                        Text(it.name).weight(.medium)
+                        Text(it.by).font(size: 12).color(.secondary)
+                    }
+                    Spacer()
+                    if it.id == current && playing { Bars() } else { Text(clock(it.long)).font(size: 12).monospaced().color(.secondary) }
+                    Image("heart.fill").frame(width: 30, height: 30).color(contains(liked, it.id) ? .red : .separator).padding(6).onTap { like(it.id) }
+                }.padding(h: 10, v: 8).fillWidth().hoverColor(.highlight).cornerRadius(14).onTap { current = it.id; place = 0; playing = true }
+            }
+        }.padding(top: 16, bottom: 96, leading: 8, trailing: 8)
+    }.fill()
+    if !open {
+        HStack(spacing: 12) {
+            Cover(it: song, side: 44, round: 10).matchedGeometry("cover")
+            VStack(spacing: 1, alignment: .leading) {
+                Text(song.name).weight(.medium).lineLimit(1)
+                Text(song.by).font(size: 12).color(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Image(playing ? "pause.fill" : "play.fill").frame(width: 36, height: 36).padding(8).onTap { playing = !playing }
+        }.padding(8).glass(radius: 20).margin(12).onTap { withAnimation(0.45) { open = true } }.transition(.fade)
+    }
+    if open {
+        VStack(spacing: 22) {
+            HStack { Spacer(); Press(icon: "xmark", size: 14, side: 34).onTap { withAnimation(0.4) { open = false } } }.fillWidth()
+            Cover(it: song, side: 280, round: 24).matchedGeometry("cover")
+            VStack(spacing: 4) {
+                Text(song.name).font(.title).bold()
+                Text(song.by).opacity(0.7)
+            }
+            VStack(spacing: 4) {
+                Slider(value: $place).tint(.white)
+                HStack {
+                    Text(clock(place * song.long)).font(size: 12).monospaced().opacity(0.7)
+                    Spacer()
+                    Text(clock(song.long)).font(size: 12).monospaced().opacity(0.7)
+                }.fillWidth()
+            }.fillWidth()
+            HStack(spacing: 18) {
+                Press(icon: "backward.fill", size: 22, side: 56).onTap { step(-1) }
+                Press(icon: playing ? "pause.fill" : "play.fill", size: 28, side: 72).onTap { playing = !playing }
+                Press(icon: "forward.fill", size: 22, side: 56).onTap { step(1) }
+            }
+            Spacer()
+        }.padding(20).fill().gradient(colors: [hsl(song.hue, 46, 52), hsl(song.hue + 20, 40, 24)], angle: 90).color(.white).transition(.fade)
+    }
+}.fill().background(.background)
