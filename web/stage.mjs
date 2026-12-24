@@ -1,3 +1,4 @@
+import { celled, layered, passes } from './batch.mjs';
 import { programs } from './glsl.mjs';
 
 const corner = `#version 300 es
@@ -12,7 +13,7 @@ const twice = text => text.replace('out vec4 made;', 'layout(location = 0) out v
 const most = 40, patience = 90;
 
 export class Stage {
-  constructor() { Object.assign(this, { state: 'new', known: new Map(), listeners: new Set(), size: [0, 0], loose: 0, turn: 0 }); }
+  constructor() { Object.assign(this, { state: 'new', known: new Map(), listeners: new Set(), size: [0, 0], loose: 0, turn: 0, padded: new Float32Array(52) }); }
 
   tell() { for (const listener of this.listeners) listener(); }
 
@@ -26,7 +27,7 @@ export class Stage {
     const made = Object.entries({ ...programs, over, base: twice(programs.base), blur: twice(programs.blur), down: twice(programs.down) }).map(([name, text]) => {
       const program = gl.createProgram();
       gl.attachShader(program, head);
-      gl.attachShader(program, this.shader(gl.FRAGMENT_SHADER, text));
+      gl.attachShader(program, this.shader(gl.FRAGMENT_SHADER, celled(text)));
       gl.linkProgram(program);
       return [name, program];
     });
@@ -35,7 +36,7 @@ export class Stage {
       if (later && !made.every(([, program]) => gl.getProgramParameter(program, later.COMPLETION_STATUS_KHR))) return void setTimeout(check, 16);
       const broken = made.find(([, program]) => !gl.getProgramParameter(program, gl.LINK_STATUS));
       if (broken) console.error(`glass: ${broken[0]} ${gl.getProgramInfoLog(broken[1])}`);
-      this.programs = Object.fromEntries(made.map(([name, program]) => [name, { program, scene: gl.getUniformLocation(program, 'scene'), values: gl.getUniformLocation(program, 'values') }]));
+      this.programs = Object.fromEntries(made.map(([name, program]) => [name, { program, ...Object.fromEntries(['scene', 'values', 'from', 'spot', 'tints', 'dst'].map(uniform => [uniform, gl.getUniformLocation(program, uniform)])) }]));
       this.state = broken ? 'none' : 'ready';
       this.turn++;
       gl.bindVertexArray(gl.createVertexArray());
@@ -90,7 +91,7 @@ export class Stage {
         for (const frame of item.frames) gl.deleteFramebuffer(frame);
         known.delete(oldest);
       }
-      made = { ...this.blank(width, height, levels, half), frames: [], steps: [] };
+      made = { ...this.blank(width, height, levels, half), size: [width, height], frames: [], steps: [] };
       for (let level = 0; level < levels; level++) {
         made.frames.push(gl.createFramebuffer());
         gl.bindFramebuffer(gl.FRAMEBUFFER, made.frames[level]);
@@ -105,21 +106,38 @@ export class Stage {
     return made;
   }
 
-  pass(name, target, [width, height], source, { scene, values, level = 0, blend = false, clear = false }) {
-    const { gl } = this, { program, scene: sceneAt, values: valuesAt } = this.programs[name];
+  aim({ target, level, whole }) {
+    const { gl } = this;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frames[level]);
-    gl.viewport(0, 0, width, height);
+    if (whole) gl.invalidateFramebuffer(gl.FRAMEBUFFER, target.steps[level] ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
+  }
+
+  pass({ name, source, view, from, spot, levels, scene, values, blend, clear, under, tints }) {
+    const { gl } = this, { program, ...at } = this.programs[name];
+    gl.viewport(...view);
     if (clear) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(...view);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-    } else if (!blend) gl.invalidateFramebuffer(gl.FRAMEBUFFER, target.steps[level] ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
+      gl.disable(gl.SCISSOR_TEST);
+    }
     gl.useProgram(program);
     gl.bindTexture(gl.TEXTURE_2D, source.texture);
-    if (scene) gl.uniform4fv(sceneAt, scene);
+    gl.uniform4f(at.from, ...from);
+    gl.uniform4f(at.spot, ...spot, levels, tints?.length ?? 0);
+    if (under) {
+      gl.uniform1i(at.dst, 1);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, under.texture);
+      gl.activeTexture(gl.TEXTURE0);
+      if (tints.length) gl.uniform4fv(at.tints, tints);
+    }
+    if (scene) gl.uniform4fv(at.scene, scene);
     if (values) {
-      const padded = new Float32Array(52);
-      padded.set(values);
-      gl.uniform4fv(valuesAt, padded);
+      this.padded.fill(0);
+      this.padded.set(values);
+      gl.uniform4fv(at.values, this.padded);
     }
     if (blend) {
       gl.enable(gl.BLEND);
@@ -128,79 +146,30 @@ export class Stage {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
-  pyramid(source, plan) {
-    const { capOrigin, capSize, cpx, root, origin, base, stored, whole, mips, edge, shrinks, flips, bare, skips, half } = plan;
-    const taken = this.texture('taken', ...capSize, 1, half);
-    this.pass('capture', taken, capSize, source, { values: [...capOrigin, ...capSize, cpx, shrinks, ...root, flips, ...origin] });
-    if (skips) return taken;
-    const made = this.texture('pyramid', ...stored, mips), fetch = size => [...base, capSize[0] - 1, capSize[1] - 1, ...size, edge, flips, capSize[1]];
-    let level = 0;
-    if (!bare) this.pass('base', made, stored, taken, { values: fetch(stored), level: level++ });
-    if (level < mips) {
-      const size = whole.map(side => Math.max(1, side >> 1));
-      this.pass('blur', made, size, taken, { values: fetch(size), level: level++ });
+  run(items, pair, stay = null) {
+    const rows = layered(items);
+    for (const row of rows) {
+      let last = null;
+      for (const one of passes(row, pair, (...asked) => this.texture(...asked), row === rows.at(-1) ? stay : null)) {
+        if (last?.target !== one.target || last.level !== one.level) this.aim(one);
+        this.pass(last = one);
+      }
     }
-    for (; level < mips; level++) {
-      const size = stored.map(side => Math.max(1, side >> level));
-      this.pass('down', made, size, made.steps[level - 1], { values: [...size, 1 / size[0], 1 / size[1], flips], level });
-    }
-    return made;
+    return pair[0];
   }
 
-  upload(texture, canvas, size) {
-    const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D, texture.texture);
+  take() { return this.canvas.transferToImageBitmap(); }
+
+  bake(canvas, size, items, down) {
+    const { gl } = this, stay = [], pair = ['first', 'second'].map(role => this.texture(role, canvas.width, canvas.height)), [width, height] = size, tall = this.size[1] - down;
+    gl.bindTexture(gl.TEXTURE_2D, pair[0].texture);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ...size, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-  }
-
-  copy(from, [x, y], to, [width, height]) {
-    const { gl } = this;
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.frames[0]);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.frames[0]);
-    gl.blitFramebuffer(x, y, x + width, y + height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-  }
-
-  steps(v, [now, next], origin, size) {
-    const turn = (name, scene, values) => {
-      this.pass(name, next, size, now, { scene, values });
-      [now, next] = [next, now];
-    };
-    let at = 1;
-    const take = length => v.subarray(at, at += length), placed = () => {
-      const scene = take(332).slice();
-      scene.set(origin, 134);
-      return scene;
-    };
-    for (let step = 0; step < v[0]; step++) {
-      if (take(1)[0] === 2) {
-        turn('tint', placed(), take(36));
-        continue;
-      }
-      const [opacity, cpx, ...sizes] = take(6), n = take(21);
-      const plan = { cpx, capOrigin: n.subarray(0, 2), capSize: n.subarray(2, 4), root: n.subarray(4, 6), origin, base: n.subarray(8, 10), stored: [...n.subarray(10, 12)], whole: [...n.subarray(12, 14)], mips: n[14], edge: n[15], shrinks: n[16], flips: n[17], bare: n[18], skips: n[19], half: n[20] > 0 };
-      const scene = placed(), [tint, fill, front, rim] = sizes.map(take), deep = this.pyramid(now, plan);
-      if (opacity < 1) {
-        const layer = this.texture('layer', ...size);
-        this.pass('glass', layer, size, deep, { scene, clear: true });
-        this.pass('over', now, size, layer, { values: [opacity], blend: true });
-        if (front.length) {
-          this.pass('front', layer, size, now, { scene, values: front, clear: true });
-          this.pass('over', now, size, layer, { values: [opacity], blend: true });
-        }
-      } else {
-        this.pass('glass', now, size, deep, { scene, blend: true });
-        if (tint.length) turn('tint', scene, tint);
-        if (fill.length) turn('tint', scene, fill);
-        if (front.length) {
-          this.pass('over', next, size, now, { values: [1] });
-          this.pass('front', next, size, now, { scene, values: front, blend: true });
-          [now, next] = [next, now];
-        }
-      }
-      if (rim.length) turn('rim', scene, rim);
-    }
-    return [now, next];
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.run(items, pair, stay).frames[0]);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, width, height, 0, tall, width, tall - height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    if (stay.length) gl.bindFramebuffer(gl.READ_FRAMEBUFFER, pair[1].frames[0]);
+    for (const [x, y, wide, high] of stay) gl.blitFramebuffer(x, y, x + wide, y + high, x, tall - y, x + wide, tall - y - high, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   }
 
   begin(size) {
@@ -214,13 +183,6 @@ export class Stage {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
-  }
-
-  place(made, [width, height], [x, y]) {
-    const { gl, size: [, tall] } = this;
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, made.frames[0]);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    gl.blitFramebuffer(0, 0, width, height, x, tall - y, x + width, tall - y - height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
   }
 }
 
