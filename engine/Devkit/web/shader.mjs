@@ -115,16 +115,40 @@ const programs = {
   tint: { image: 'dst', uses: [...shape, 'bezier_y', 'vibrant_src', 'tint_frag'] },
   front: { image: 'content', uses: [...shape, 'bevel', 'foreground_frag'] },
   rim: { image: 'dst', uses: [...shape, 'vibrant_src', 'vibrant_sover', 'rim_frag'] },
+  joined: { image: 'tex', uses: [...soft, ...shape.filter(name => !soft.includes(name)), 'bezier_y', 'vibrant_src', 'vibrant_sover'], steps: ['glass_frag', 'tint_frag', 'rim_frag'] },
 };
+
+const joining = steps => `uniform sampler2D dst;
+uniform vec4 tints[9];
+vec4 under;
+vec4 stored(vec4 color) { return floor(saturate(color) * 255.0 + 0.5) / 255.0; }
+${steps[0].replace('void main()', 'void glassed()').replace(/\bdiscard;/g, '{ made = vec4(0.0); return; }')}
+#undef P
+#define P(i) tints[(i) >> 2][(i) & 3]
+${steps[1].replace('void main()', 'void tinted()').replace(/texelFetch\(dst, .*, 0\);/, 'under;')}
+#undef P
+#define P(i) values[(i) >> 2][(i) & 3]
+${steps[2].replace('void main()', 'void rimmed()').replace(/texelFetch\(dst, .*, 0\);/, 'under;')}
+void main() {
+under = own(dst);
+glassed();
+made = saturate(made);
+under = stored(made + under * (1.0 - made.a));
+if (spot.w > 0.0) {
+tinted();
+under = stored(made);
+}
+rimmed();
+}`;
 
 export const shaders = source => {
   const known = functions(source), names = [...source.matchAll(/^#define (U_\w+) (\d+)$/gm)].map(([, name, value]) => [name, value]);
   const weights = [...source.matchAll(/^constant half (W\d) = ([\d.]+)h;$/gm)].map(([, name, value]) => `const float ${name} = ${value};\n`).join('');
-  return Object.fromEntries(Object.entries(programs).map(([key, { image, uses, whole }]) => {
-    const body = uses.map(name => {
+  return Object.fromEntries(Object.entries(programs).map(([key, { image, uses, whole, steps }]) => {
+    const read = name => {
       if (!known.has(name)) throw new Error(`the shader has no function ${name}`);
       return translate(known.get(name), name);
-    }).join('\n');
+    }, body = uses.map(read).join('\n') + (steps ? `\n${joining(steps.map(read))}` : '');
     const constants = names.filter(([name]) => new RegExp(`\\b${name}\\b`).test(body)).map(([name, value]) => `#define ${name} ${value}\n`).join('');
     return [key, `${head(whole)}${constants}${/\bW\d\b/.test(body) ? weights : ''}uniform sampler2D ${image};\n${body}`.replace(/\n\s*\n/g, '\n').replace(/^ +/gm, '')];
   }));
