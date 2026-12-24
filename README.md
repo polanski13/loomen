@@ -37,7 +37,7 @@ Not there yet:
 
 - Firefox and Android have not been tested. Chrome and Safari's engine are checked on a Mac, Safari on an iPhone only in the simulator
 - pinching with two fingers, autocorrection and word suggestions on a phone
-- selecting text with the mouse
+- selecting text with a finger, or across several texts at once
 - screen reader support
 
 ## Build
@@ -105,6 +105,7 @@ To repeat it, run `npm install` in `tools/versus`, then `node tools/versus/run.m
 | `node tools/demo-page.mjs` | the demo page: tabs, keys, theme, resizing, seven window widths |
 | `node tools/demo-edit.mjs` | the editor: changes, mistakes, keys, undo, links, random typing |
 | `node tools/demo-check.mjs` | after random scrolling, clicks and keys, every picture is the same as one drawn from nothing |
+| `node tools/demo-select.mjs [Night\|Day]` | selecting text with the mouse: drags, double and triple clicks, Shift, copying with keys and from the menu |
 | `node tools/demo-touch.mjs` | the demo under a finger on four phone sizes: taps, drags, flicks, edges, the slider, the field |
 | `node tools/demo-webkit.mjs` | the demo in Safari's engine: random actions, editing and the same picture comparison |
 | `tools/twin/run.sh` | dates, numbers and text functions give the same results as Apple's Foundation |

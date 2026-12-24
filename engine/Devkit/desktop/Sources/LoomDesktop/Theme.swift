@@ -163,6 +163,8 @@ struct Palette {
         }
     }
 
+    var selection: Ink { colors["selection"] ?? ink(.token("accent"), "accent").faded(0.3) }
+
     func ink(_ ref: ColorRef?, _ fallback: String) -> Ink { ref.flatMap(resolve) ?? colors[fallback] ?? Ink(0, 0, 0) }
     func ink(_ ref: ColorRef?) -> Ink? { ref.flatMap(resolve) }
 

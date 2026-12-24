@@ -13,6 +13,16 @@ export const glide = (left, seconds) => {
   return Math.abs(rest) < 0.5 ? 0 : rest;
 };
 
+export const counting = () => {
+  let clicks = 0, last = { time: 0, x: 0, y: 0 };
+  return event => {
+    const near = event.timeStamp - last.time < 400 && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 5;
+    clicks = near ? clicks + 1 : 1;
+    last = { time: event.timeStamp, x: event.clientX, y: event.clientY };
+    return clicks;
+  };
+};
+
 export const listen = (canvas, send, keyboard, target = canvas, quiet = false) => {
   const stop = new AbortController(), entry = document.createElement('textarea'), typed = typing(), { signal } = stop;
   let session = 0, composing = false;
@@ -34,7 +44,8 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
     },
     frame: act => requestAnimationFrame(now => signal.aborted || act(now)),
   });
-  let clicks = 0, last = { time: 0, x: 0, y: 0 }, tapped = false;
+  const count = counting();
+  let clicks = 0, tapped = false;
   const touched = event => event.pointerType === 'touch';
   on(target, 'touchmove', event => {
     const [touch] = event.touches, box = canvas.getBoundingClientRect();
@@ -52,9 +63,7 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
       tapped = false;
       return void finger.down(...place(event));
     }
-    const near = event.timeStamp - last.time < 400 && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 5;
-    clicks = near ? clicks + 1 : 1;
-    last = { time: event.timeStamp, x: event.clientX, y: event.clientY };
+    clicks = count(event);
     target.setPointerCapture(event.pointerId);
     event.preventDefault();
     mouse(1, event, buttons[event.button] ?? 3, clicks);
@@ -99,8 +108,13 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
     typed.settle();
     send(name, api => api.loom_web_key(held(event)));
   };
-  on(canvas, 'keydown', key);
-  on(entry, 'keydown', key);
+  for (const place of [canvas, entry]) {
+    on(place, 'keydown', key);
+    for (const [name, letter] of [['copy', 'c'], ['cut', 'x']]) on(place, name, event => {
+      event.preventDefault();
+      send(letter, api => api.loom_web_key(apple ? 24 : 18));
+    });
+  }
   on(entry, 'compositionstart', () => { composing = true; });
   on(entry, 'compositionupdate', event => send(event.data, api => api.loom_web_edit(1, session, event.data.length, event.data.length)));
   on(entry, 'compositionend', event => {

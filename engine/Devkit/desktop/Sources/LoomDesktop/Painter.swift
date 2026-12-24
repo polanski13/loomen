@@ -150,8 +150,12 @@ final class Painter {
     }
 
     private func draw(_ e: Element, _ shown: Shown, _ ink: Ink?, _ c: Canvas, _ bounds: CGRect, _ area: CGRect, _ visible: CGRect) {
-        guard let mask = Self.mask(e) else { return inside(e, shown, ink, c, bounds, visible) }
-        c.masked(area.union(c.t.bounds(mask.frame))) { inside(e, shown, ink, $0, bounds, visible) } by: { draw(mask, $0, visible, in: shown) }
+        let cover = Self.mask(e), mask = e.style.mask
+        guard cover != nil || Stencil.known(mask) else { return inside(e, shown, ink, c, bounds, visible) }
+        if cover == nil, Stencil.plain(e), shown.now.radii.isZero, let fill = shown.animated ? Look.ink(shown.now.fill) : ink, stencil(mask, c, fill, bounds, within: true) { return }
+        c.masked(cover.map { area.union(c.t.bounds($0.frame)) } ?? area) { inside(e, shown, ink, $0, bounds, visible) } by: { over in
+            if let cover { draw(cover, over, visible, in: shown) } else { stencil(mask, over, Ink(0, 0, 0, 1), bounds, within: false) }
+        }
     }
 
     private func pixel(_ length: Double) -> Double { (length * scale).rounded() / scale }
@@ -515,8 +519,7 @@ final class Painter {
         inner.outline(vector.content, node)
         let dash = s.dash.asList ?? s.dash.fields?["pattern"]?.asList ?? []
         for length in dash.compactMap(\.asDouble) { loom_path_dash(Float(length * c.t.magnitude)) }
-        let caps = ["butt": 0, "round": 1, "square": 2], joins = ["miter": 0, "round": 1, "bevel": 2]
-        loom_path_stroke(palette.ink(s.borderColor, "separator").faded(c.alpha).packed, Float(Double(s.borderWidth) * c.t.magnitude), UInt32(caps[s.lineCap] ?? 0), UInt32(joins[s.lineJoin] ?? 0))
+        loom_path_stroke(palette.ink(s.borderColor, "separator").faded(c.alpha).packed, Float(Double(s.borderWidth) * c.t.magnitude), Stencil.end(s.lineCap), Stencil.end(s.lineJoin))
     }
 
     private func content(_ e: Element, _ shown: Shown, _ c: Canvas, _ bounds: CGRect, _ radii: Radii, _ visible: CGRect) {
@@ -563,7 +566,7 @@ final class Painter {
         let block = type.block(e, content: content, width: inner.width)
         let y = Double(inner.minY) + max(0, Double((inner.height - block.size.height) / 2).rounded()), x = Double(inner.minX)
         if let selection, selection.element === e {
-            for rect in type.placed(e).rects(selection.range) { c.fill(rect, palette.ink(.token("accent"), "accent").faded(0.3)) }
+            for rect in type.placed(e).rects(selection.range) { c.fill(rect, palette.selection) }
         }
         var dy = 0.0, faded = c
         if let change = motions.words(e, shown, block, content) {

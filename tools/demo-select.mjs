@@ -1,0 +1,54 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { shorten } from '../demo/link.mjs';
+import { launch } from './chrome.mjs';
+import { serve } from './serve.mjs';
+
+const root = join(import.meta.dirname, '..'), site = await serve(join(root, 'build/demo')), { call, run, finish } = await launch(['--window-size=1360,860'], 60), pause = time => new Promise(done => setTimeout(done, time));
+const source = `title "Words"\n${readFileSync(join(root, 'engine/Devkit/desktop/Tests/selection/selection.loom'), 'utf8')}`;
+await call('Page.enable');
+await call('Emulation.setDeviceMetricsOverride', { width: 1360, height: 860, deviceScaleFactor: 2, mobile: false });
+await call('Page.navigate', { url: `${site}?theme=${process.argv[2] ?? 'Day'}#player~${await shorten(source)}` });
+await pause(2500);
+await run(`globalThis.copied = []; navigator.clipboard.writeText = async text => void copied.push(text)`);
+const box = await run(`(() => { const { left, top } = document.querySelector('canvas').getBoundingClientRect(); return { left, top }; })()`);
+const mouse = (type, x, y, more = {}) => call('Input.dispatchMouseEvent', { type, x: box.left + x, y: box.top + y, button: type === 'mouseMoved' && !more.buttons ? 'none' : 'left', ...more });
+const click = async (x, y, count = 1, modifiers = 0) => {
+  for (let clickCount = 1; clickCount <= count; clickCount++) for (const type of ['mousePressed', 'mouseReleased']) await mouse(type, x, y, { clickCount, modifiers });
+};
+const drag = async (from, to) => {
+  await mouse('mouseMoved', ...from);
+  await mouse('mousePressed', ...from, { clickCount: 1 });
+  for (let step = 1; step <= 5; step++) await mouse('mouseMoved', ...from.map((value, axis) => value + (to[axis] - value) * step / 5), { buttons: 1 });
+  await mouse('mouseReleased', ...to, { clickCount: 1 });
+};
+const keys = async () => { for (const type of ['rawKeyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: 'c', code: 'KeyC', windowsVirtualKeyCode: 67, modifiers: 4 }); };
+const menu = () => run(`document.activeElement.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true })); 1`);
+let wrong = 0, tried = 0;
+const expect = async (what, wanted, copy = keys) => {
+  await run('copied.length = 0; 1');
+  await copy();
+  await pause(60);
+  const seen = await run('copied');
+  tried++;
+  if (JSON.stringify(seen) !== JSON.stringify(wanted)) wrong += 1, console.log(`${what}: ${JSON.stringify(seen)} instead of ${JSON.stringify(wanted)}`);
+  await pause(450);
+};
+await drag([22, 33], [120, 33]);
+await expect('a drag along a line', ['Héllo brave']);
+await expect('the menu of the browser', ['Héllo brave'], menu);
+await click(100, 33, 2);
+await expect('a double click', ['brave']);
+await drag([30, 79], [60, 104]);
+await expect('a drag over two lines', ['irst paragraph\nSeco']);
+await click(60, 104, 3);
+await expect('a triple click', ['Second paragraph']);
+await click(200, 149, 2);
+await expect('a double click in a text that is taken whole', ['Centered words']);
+await click(40, 33);
+await pause(450);
+await click(200, 33, 1, 8);
+await expect('a click with Shift', ['llo brave new_wor']);
+await click(300, 400);
+await expect('a click beside the texts', []);
+finish(wrong ? `failed: ${wrong} of ${tried} copies` : `ok: ${tried} copies`, wrong ? 1 : 0);
