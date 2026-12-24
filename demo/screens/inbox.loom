@@ -21,7 +21,7 @@ component Dots() {
 component Row(n) {
     HStack(spacing: 10) {
         ZStack { Text(initials(who(n))).font(size: 17).weight(.semibold).color(.white) }
-            .frame(width: 48, height: 48).gradient(colors: [hsl(n * 47 % 360, 75, 68), hsl((n * 47 + 24) % 360, 70, 52)], angle: 90).cornerRadius(24)
+            .frame(width: 48, height: 48).gradient(colors: [hsl(n * 47 % 360, 75, 68), hsl((n * 47 + 24) % 360, 70, 52)], angle: 90).cornerRadius(24).accessibility(role: "none")
         VStack(spacing: 2, alignment: .leading) {
             HStack {
                 Text(who(n)).weight(.semibold).lineLimit(1)
@@ -35,7 +35,7 @@ component Row(n) {
                 if n % 4 == 1 && n != chosen { Text("\(n % 17 + 1)").font(size: 12).weight(.medium).color(.white).padding(h: 6, v: 2).background(.accent).cornerRadius(10) }
             }.fillWidth().frame(height: 20)
         }.grow()
-    }.padding(h: 10, v: 8).fillWidth().color(n == chosen ? .accentText : .text).background(n == chosen ? .accent : .clear).cornerRadius(12).onTap { chosen = n }
+    }.padding(h: 10, v: 8).fillWidth().color(n == chosen ? .accentText : .text).background(n == chosen ? .accent : .clear).cornerRadius(12).onTap { chosen = n }.accessibility(selected: n == chosen)
 }
 
 ZStack(alignment: .bottom) {
@@ -52,7 +52,7 @@ ZStack(alignment: .bottom) {
             VStack(spacing: 2) {
                 Image(["tray.fill", "phone.fill", "folder.fill", "person.fill"][i]).frame(width: 22, height: 22)
                 Text(name).font(size: 10).weight(.medium)
-            }.color(i == tab ? .accent : .text).frame(width: 74, height: 50).onTap { withAnimation(0.3) { tab = i } }
+            }.color(i == tab ? .accent : .text).frame(width: 74, height: 50).onTap { withAnimation(0.3) { tab = i } }.accessibility(selected: i == tab)
         }
     }.padding(4).glass(radius: 29, interactive: true).margin(bottom: 12)
 }.fill().background(.background)

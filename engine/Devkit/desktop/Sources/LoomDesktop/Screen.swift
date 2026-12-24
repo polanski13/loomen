@@ -51,6 +51,7 @@ final class Screen: LoomRuntimeDelegate {
     private var dressed = false
     struct Described: Hashable { let id: UInt64, part: UInt32 }
     var described: [Described: Access.Node] = [:]
+    weak var ringed: Element?
     private var requestedMore = Set<ObjectIdentifier>()
     private var nested: [String: Screen] = [:]
     private weak var parent: Screen?
@@ -246,7 +247,7 @@ final class Screen: LoomRuntimeDelegate {
         for call in calls { runtime.handle(call.name, call.arguments) }
         calls = []
         let rowGeneration = session.rowGeneration
-        session.keptElements = [painter.field?.element, painter.selection?.element, pinched, painter.pressed, drag, hoverTarget].compactMap { $0 } + dropTargets
+        session.keptElements = [painter.field?.element, painter.selection?.element, pinched, painter.pressed, drag, hoverTarget, ringed].compactMap { $0 } + dropTargets
         var root = session.layout(in: size)
         if pad(root) { root = session.layout(in: size) }
         for _ in 0..<4 {
@@ -272,6 +273,7 @@ final class Screen: LoomRuntimeDelegate {
         painter.tabs?.sync(runtime, at: time, place: place)
         let wake = painter.paint(root, size: size, background: background, on: canvas)
         painted += 1
+        if ringed != nil { drawRing(on: canvas, in: size, type.palette.ink(.token("accent"), "accent")) }
         if parent == nil, let tip = tooltip { painter.paint(tooltip: tip.text, at: tip.at, in: size, on: canvas) }
         if hoveredChild == nil, pointer != nil { cursor() }
         publish()
@@ -472,7 +474,7 @@ final class Screen: LoomRuntimeDelegate {
 
     func local(_ p: CGPoint) -> CGPoint { placement.inverse?.apply(parent?.placement.apply(p) ?? p) ?? p }
 
-    private func blur() {
+    func blur() {
         painter.selection = nil
         focus(nil)
         for child in nested.values { child.blur() }
@@ -1296,6 +1298,12 @@ final class Screen: LoomRuntimeDelegate {
                embedded: { $0.kind == .media ? self.nested[Painter.source($0)] : nil }).nodes(runtime.root)
     }
 
+    func unring() {
+        if ringed != nil { loom_host_redraw() }
+        ringed = nil
+        for child in nested.values { child.unring() }
+    }
+
     func release(except screen: Screen) {
         if screen !== self { focus(nil) }
         for child in nested.values { child.release(except: screen) }
@@ -1311,8 +1319,12 @@ final class Screen: LoomRuntimeDelegate {
         switch action {
         case .press:
             if let press = s.onAccessibilityPress { return runtime.perform(action: press, on: e, directInput: true) }
-            guard Self.interactive(e) else { return }
             let center = CGPoint(x: node.frame.midX, y: node.frame.midY), middle = placement.inverse?.apply(center) ?? center
+            if let tabs = painter.tabs, tabs.holds(e) {
+                if tabs.down(middle, runtime, at: clock.now) { _ = tabs.up(middle, runtime, at: clock.now) }
+                return
+            }
+            guard Self.interactive(e) else { return }
             activate(e, window(e).inverse?.apply(middle) ?? .zero, middle, 0)
         case .menu:
             guard let menu = s.onMenu else { return }

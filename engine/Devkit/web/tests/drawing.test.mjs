@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Grid, rounds } from './help.mjs';
 import { Area, whole } from '../area.mjs';
+import { kinds, tools as real } from '../ops.mjs';
 import { Sheet } from '../sheet.mjs';
 
 const tools = [(context, data, at, end, thing) => context.ink(data.subarray(at, at + 4), data[at + 4] + (thing?.shade ?? 0))];
@@ -81,4 +82,27 @@ test('a line between two pixels goes the same way on every frame', () => rounds(
   const at = random.whole(-4000, 4000), noise = (random.next() - 0.5) / 100;
   assert.equal(whole(at + 0.5 + noise), at + 1);
   assert.equal(whole(at + noise), at);
+}));
+
+test('a line of a kept row stands where it would be drawn anew', () => rounds(400, random => {
+  const scale = random.pick([1, 1.5, 2, 3]), all = [-1e7, -1e7, 1e7, 1e7], line = random.next() * 40, move = random.next() * 18 - 9;
+  const drawn = way => {
+    const seen = [], stack = [];
+    let down = 0;
+    const own = { canvas: { width: 0, height: 0 }, save: () => stack.push(down), restore: () => { down = stack.pop() ?? 0; }, translate: (x, y) => { down += y; } };
+    const context = new Proxy(own, { get: (own, name) => own[name] ?? (() => {}), set: () => true }), type = { draw: (context, block, row, x, y) => seen.push(down + y) };
+    const sheet = new Sheet(context, real({ type })), put = y => sheet.put(kinds.text, [0, y - 20, 40, y + 20], all, [0, 0, y, 1, 1, 0, 0], { shade: 0 });
+    sheet.begin(64, 200, scale);
+    if (way !== 'anew') sheet.lift();
+    put(way === 'anew' ? line + move : line);
+    const row = way === 'anew' ? null : sheet.lower();
+    if (way === 'copied') sheet.lay(row, all, 0, move);
+    if (way === 'moved') sheet.put(kinds.row, [0, line + move - 20, 40, line + move + 20], all, [0, move], row);
+    sheet.area = sheet.changes();
+    sheet.draw();
+    return seen;
+  };
+  const [anew] = drawn('anew');
+  assert.ok(Math.abs(anew * scale - Math.round(anew * scale)) < 1e-3, `${anew} is between two pixels`);
+  for (const way of ['copied', 'moved']) assert.ok(Math.abs(drawn(way)[0] - anew) < 1e-3, `${way}: ${drawn(way)[0]} instead of ${anew}`);
 }));

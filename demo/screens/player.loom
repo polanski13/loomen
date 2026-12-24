@@ -40,8 +40,8 @@ component Bars() {
     }.frame(width: 20, height: 14)
 }
 
-component Press(icon, size, side) {
-    ZStack { Image(icon).frame(width: size, height: size) }.frame(width: side, height: side).glass(radius: side / 2, interactive: true)
+component Press(icon, size, side, says) {
+    ZStack { Image(icon).frame(width: size, height: size) }.frame(width: side, height: side).glass(radius: side / 2, interactive: true).accessibilityLabel(says)
 }
 
 ZStack(alignment: .bottom) {
@@ -58,22 +58,22 @@ ZStack(alignment: .bottom) {
                     }
                     Spacer()
                     if it.id == current && playing { Bars() } else { Text(clock(it.long)).font(size: 12).monospaced().color(.secondary) }
-                    Image("heart.fill").frame(width: 30, height: 30).color(contains(liked, it.id) ? .red : .separator).padding(6).onTap { like(it.id) }
-                }.padding(h: 10, v: 8).fillWidth().hoverColor(.highlight).cornerRadius(14).onTap { current = it.id; place = 0; playing = true }
+                    Image("heart.fill").frame(width: 30, height: 30).color(contains(liked, it.id) ? .red : .separator).padding(6).onTap { like(it.id) }.accessibility(role: "none")
+                }.padding(h: 10, v: 8).fillWidth().hoverColor(.highlight).cornerRadius(14).onTap { current = it.id; place = 0; playing = true }.accessibilityAction(contains(liked, it.id) ? "Unlike" : "Like") { like(it.id) }
             }
         }.padding(top: 16, bottom: 96, leading: 8, trailing: 8)
     }.fill()
     if open {
         Rect().fill().gradient(colors: [hsl(song.hue, 46, 52), hsl(song.hue + 20, 40, 24)], angle: 90).transition("fade|fade+below")
         VStack(spacing: gap(size.height)) {
-            HStack { Spacer(); Press(icon: "xmark", size: 14, side: 34).onTap { withAnimation(0.4) { open = false } } }.fillWidth().transition(.fade)
+            HStack { Spacer(); Press(icon: "xmark", size: 14, side: 34, says: "Close").onTap { withAnimation(0.4) { open = false } } }.fillWidth().transition(.fade)
             Cover(it: song, side: side(size.height), round: 24).matchedGeometry("cover")
             VStack(spacing: 4) {
                 Text(song.name).font(.title).bold()
                 Text(song.by).opacity(0.7)
             }.transition(.fade)
             VStack(spacing: 4) {
-                Slider(value: $place).tint(.white)
+                Slider(value: $place).tint(.white).accessibility("Position", value: clock(place * song.long))
                 HStack {
                     Text(clock(place * song.long)).font(size: 12).monospaced().opacity(0.7)
                     Spacer()
@@ -81,9 +81,9 @@ ZStack(alignment: .bottom) {
                 }.fillWidth()
             }.fillWidth().transition(.fade)
             HStack(spacing: 18) {
-                Press(icon: "backward.fill", size: 22, side: 56).onTap { step(-1) }
-                Press(icon: playing ? "pause.fill" : "play.fill", size: 28, side: 72).onTap { playing = !playing }
-                Press(icon: "forward.fill", size: 22, side: 56).onTap { step(1) }
+                Press(icon: "backward.fill", size: 22, side: 56, says: "Previous").onTap { step(-1) }
+                Press(icon: playing ? "pause.fill" : "play.fill", size: 28, side: 72, says: playing ? "Pause" : "Play").onTap { playing = !playing }
+                Press(icon: "forward.fill", size: 22, side: 56, says: "Next").onTap { step(1) }
             }.transition(.fade)
             Spacer()
         }.padding(20).fill().color(.white).transition("none|fade")
@@ -98,7 +98,7 @@ ZStack(alignment: .bottom) {
                     Text(song.by).font(size: 12).color(.secondary).lineLimit(1)
                 }.transition(.fade)
                 Spacer()
-                Image(playing ? "pause.fill" : "play.fill").frame(width: 36, height: 36).padding(8).onTap { playing = !playing }.transition(.fade)
+                Image(playing ? "pause.fill" : "play.fill").frame(width: 36, height: 36).padding(8).onTap { playing = !playing }.accessibilityLabel(playing ? "Pause" : "Play").transition(.fade)
             }.padding(8)
         }.margin(12).onTap { withAnimation(0.45) { open = true } }.transition("none|fade")
     }

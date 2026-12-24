@@ -34,7 +34,7 @@ struct Access {
     struct Allowed: OptionSet {
         let rawValue: UInt32
         static let press = Allowed(rawValue: 1 << 5), menu = Allowed(rawValue: 1 << 6), adjust = Allowed(rawValue: 1 << 7)
-        static let focus = Allowed(rawValue: 1 << 9), edit = Allowed(rawValue: 1 << 11), reveal = Allowed(rawValue: 1 << 12)
+        static let focus = Allowed(rawValue: 1 << 9), edit = Allowed(rawValue: 1 << 11), reveal = Allowed(rawValue: 1 << 12), tab = Allowed(rawValue: 1 << 13)
     }
 
     struct Node {
@@ -88,7 +88,7 @@ struct Access {
 
     private func visit(_ e: Element, _ found: inout [Node]) {
         let s = e.style
-        if s.hidden || s.accessibilityRole == "none" || s.accessibilityRole == "sensitive" { return }
+        if s.hidden || s.opacity <= 0 || s.accessibilityRole == "none" || s.accessibilityRole == "sensitive" { return }
         if let inner = embedded(e) { return found.append(contentsOf: inner.accessNodes()) }
         if e.kind == .segments { return found.append(contentsOf: segments(e)) }
         if let role = role(e) {
@@ -100,9 +100,10 @@ struct Access {
             if s.onAccessibilityAction != nil, !s.disabled { node.names = Self.names(e) }
             if e.kind == .text { node.link = single(e) }
             if node.link != nil { node.allowed.insert(.press) }
+            if screen.painter.tabs?.holds(e) == true { node.allowed.formUnion([.press, .tab]) } else if tabbed(e) { node.allowed.insert(.tab) }
             found.append(node)
             if e.kind == .text, node.link == nil { found.append(contentsOf: links(e)) }
-            guard s.accessibilityRole.hasSuffix("WithChildren") else { return }
+            guard role == .tabGroup || s.accessibilityRole.hasSuffix("WithChildren") else { return }
         }
         for c in e.children where e.hostsChosenAlternative(c) { visit(c, &found) }
     }
@@ -123,6 +124,8 @@ struct Access {
         if !s.disabled, slides { allowed.insert(.edit) }
         return allowed
     }
+
+    private func tabbed(_ e: Element) -> Bool { Screen.interactive(e) && !screen.skipsTab(e) }
 
     private func role(_ e: Element) -> Role? {
         let s = e.style
@@ -233,7 +236,7 @@ struct Access {
         let s = e.style, pose = place(e), frames = Painter.segmentFrames(e, type)
         return zip(SegmentOption.read(s.steps), frames).enumerated().map { index, item in
             Node(element: e, screen: screen, part: UInt32(index), role: .radioButton, frame: pose.bounds(item.1), label: item.0.title, help: s.accessibilityHelp, enabled: !s.disabled,
-                 on: index == Int(s.value), allowed: s.disabled ? [.reveal] : [.press, .reveal])
+                 on: index == Int(s.value), allowed: s.disabled ? [.reveal] : tabbed(e) ? [.press, .reveal, .tab] : [.press, .reveal])
         }
     }
 

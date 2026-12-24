@@ -102,6 +102,8 @@ final class Tabs {
         _ = runtime.handle("tabPreview", [.int(next), .bool(animated)])
     }
 
+    func holds(_ e: Element) -> Bool { group != nil && e.style.id.hasPrefix(id + ".item.") }
+
     func covers(_ p: CGPoint) -> Bool { group.map { CGRect(origin: origin, size: $0.frame.size).contains(p) } ?? false }
 
     func down(_ p: CGPoint, _ runtime: LoomRuntime, at time: Double) -> Bool {

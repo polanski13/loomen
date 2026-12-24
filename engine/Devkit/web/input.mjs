@@ -102,8 +102,9 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
   const key = event => {
     if (composing || event.isComposing) return;
     const command = apple ? event.metaKey : event.ctrlKey, letter = event.code.replace(/^Key/, '').toLowerCase();
-    const name = names[event.key] ?? (event.key === ' ' && event.target === canvas ? 'space' : command && 'acxz'.includes(letter) ? letter : null);
+    const name = names[event.key] ?? (event.key === ' ' && event.target !== entry ? 'space' : command && 'acxz'.includes(letter) ? letter : null);
     if (!name) return;
+    if (name === 'tab' && (event.target === entry ? keyboard.leave() : keyboard.enter())) return;
     event.preventDefault();
     typed.settle();
     send(name, api => api.loom_web_key(held(event)));
@@ -129,17 +130,25 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
     if (text) send(text, api => api.loom_web_edit(0, session, none, none));
   });
   canvas.tabIndex = 0;
-  for (const [name, value] of [['aria-hidden', 'true'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) entry.setAttribute(name, value);
+  for (const [name, value] of [['tabindex', '-1'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) entry.setAttribute(name, value);
   entry.style.cssText = 'position:absolute;opacity:0;border:0;padding:0;resize:none;outline:0;overflow:hidden;white-space:pre;pointer-events:none;width:1px;height:1em;font-size:16px';
   canvas.after(entry);
   on(canvas, 'focus', () => session && entry.focus({ preventScroll: true }));
   keyboard.show = ({ session: next, frame: [x, y] }) => {
     [entry.style.left, entry.style.top] = [`${canvas.offsetLeft + x}px`, `${canvas.offsetTop + y}px`];
-    if (next === session) return;
+    if (next === session) return false;
     session = next;
     wipe();
     if (session) entry.focus({ preventScroll: true }); else if (document.activeElement === entry) canvas.focus({ preventScroll: true });
+    return true;
   };
+  Object.assign(keyboard, { entry, key });
+  keyboard.name = item => {
+    const facts = { 'aria-label': item?.label, 'aria-description': [item?.value, item?.help].filter(Boolean).join(', '), 'aria-multiline': String(item?.code === 11) };
+    for (const [name, value] of Object.entries(facts)) if (value) entry.setAttribute(name, value); else entry.removeAttribute(name);
+  };
+  keyboard.free = () => session && send('', api => api.loom_web_focus());
+  keyboard.whole = () => session && send('a', api => api.loom_web_key(16));
   keyboard.type = text => {
     if (!session) return false;
     entry.focus({ preventScroll: true });

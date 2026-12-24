@@ -342,6 +342,12 @@ for (const segment of segments) {
     else memory.fill(0, segment.start + item.from, segment.start + item.to);
   }
 }
+const sums = segments.find(({ name }) => name === '.swift_modhash');
+if (sums) {
+  const read = [...functions, ...segments.flatMap(({ atoms }) => atoms)].some(item => item.edges.some(({ segment }) => segment === sums));
+  if (read) fail('the checksums of the modules are read by the program');
+  memory.fill(0, sums.start, sums.end);
+}
 for (const segment of segments) {
   if (!lists.has(segment.name)) continue;
   const live = segment.atoms.filter(item => item.live), size = segment.end - segment.start;

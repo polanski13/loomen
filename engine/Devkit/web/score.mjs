@@ -147,7 +147,7 @@ export const differ = (now, before, spoil) => {
   }
 };
 
-export const play = (score, context, boxes, until, scale, tools) => {
+export const play = (score, context, boxes, until, scale, tools, down = 0) => {
   const { data, starts, things } = score, depth = layers.open.length;
   let cut = -1;
   const uncut = () => {
@@ -175,10 +175,10 @@ export const play = (score, context, boxes, until, scale, tools) => {
       const [dx, dy] = data.subarray(start + head, start + head + 2);
       context.save();
       context.translate(dx, dy);
-      play(things[at], context, boxes.map(box => slid(box, -dx, -dy)), things[at].things.length, scale, tools);
+      play(things[at], context, boxes.map(box => slid(box, -dx, -dy)), things[at].things.length, scale, tools, down + dy);
       context.restore();
     } else if (kind === strip) things[at].paint(context, data[start + head], data[start + head + 1], boxes, data[start + 2], data[start + 4], tools);
-    else tools[kind](context, data, start + head, starts[at + 1], things[at], scale);
+    else tools[kind](context, data, start + head, starts[at + 1], things[at], scale, down);
   }
   uncut();
   while (layers.open.length > depth) layers.drop();

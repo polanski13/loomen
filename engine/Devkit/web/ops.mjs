@@ -1,3 +1,4 @@
+import { whole } from './area.mjs';
 import { paint } from './text.mjs';
 
 const far = 1e4;
@@ -111,7 +112,7 @@ export const tools = ({ type, images, wall }) => [
     context.stroke(trace(data, after(data, next), end, x, y));
     context.setLineDash([]);
   },
-  (context, data, at, end, block) => type.draw(context, block, data[at], data[at + 1], data[at + 2], data[at + 3], data[at + 4], data[at + 5] ? ink(data[at + 6]) : null),
+  (context, data, at, end, block, scale, down) => type.draw(context, block, data[at], data[at + 1], whole((data[at + 2] + down) * scale) / scale - down, data[at + 3], data[at + 4], data[at + 5] ? ink(data[at + 6]) : null),
   (context, data, at, end, item) => {
     const [time, x, y, w, h, ix, iy, iw, ih, tl, tr, br, bl, tint, opacity] = data.subarray(at, at + 15);
     images.draw(context, item, time, [x, y, w, h], [ix, iy, iw, ih], [tl, tr, br, bl], tint & 255 ? ink(tint) : null, opacity);

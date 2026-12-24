@@ -148,7 +148,9 @@ public func webValue() -> Bool {
 @_expose(wasm, "loom_web_focus")
 @_cdecl("loom_web_focus")
 public func webFocus() -> Bool {
-    guard let (screen, id) = Web.find(Web.input()) else { return false }
+    let path = Web.input()
+    if path.isEmpty { Web.screen?.blur(); return true }
+    guard let (screen, id) = Web.find(path) else { return false }
     return screen.focus(on: id, atEnd: true)
 }
 
@@ -198,6 +200,23 @@ public func webDrain() -> Double { DispatchQueue.main.drain() ?? -1 }
 @_cdecl("loom_web_frame")
 public func webFrame(_ width: Double, _ height: Double, _ scale: Double, _ time: Double) {
     Web.screen?.frame(CGSize(width: width, height: height), scale: scale, time: time)
+}
+
+@_expose(wasm, "loom_web_describe")
+@_cdecl("loom_web_describe")
+public func webDescribe() { Web.screen?.describe() }
+
+@_expose(wasm, "loom_web_perform")
+@_cdecl("loom_web_perform")
+public func webPerform(_ id: UInt32, _ part: UInt32, _ action: UInt32, _ value: Double) {
+    Web.screen?.perform(UInt64(id), part: part, action: action, value: value, text: Web.input())
+}
+
+@_expose(wasm, "loom_web_ring")
+@_cdecl("loom_web_ring")
+public func webRing(_ id: UInt32, _ part: UInt32) {
+    if id == 0 { Web.screen?.unring() } else { Web.screen?.ring(UInt64(id), part: part) }
+    loom_host_redraw()
 }
 
 @_expose(wasm, "loom_web_mouse")

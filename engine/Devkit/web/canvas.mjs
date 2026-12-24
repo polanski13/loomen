@@ -6,11 +6,12 @@ import { Sheet } from './sheet.mjs';
 import { Strip } from './tiles.mjs';
 import { Typesetter } from './text.mjs';
 import { Wallpaper } from './wallpaper.mjs';
+import { read } from './voice.mjs';
 
 const none = [Infinity, Infinity, -Infinity, -Infinity], everywhere = [-1e7, -1e7, 1e7, 1e7], steps = [3, 3, 7, 1], [quad, shadow, inset, fill, stroke, writing, picture, wall] = Object.values(kinds);
 const reach = (box, x, y) => [Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y)];
 
-export const canvasImports = (canvas, { memory, base, redraw, wake, field, copy, open, event, input, under, watched = 0 }) => {
+export const canvasImports = (canvas, { memory, base, redraw, wake, field, copy, open, event, input, under, watched = 0, voice = () => null }) => {
   const decoder = new TextDecoder(), type = new Typesetter(new OffscreenCanvas(1, 1).getContext('2d')), images = new Images(base, redraw), paper = new Wallpaper(base, redraw);
   const draws = tools({ type, images, wall: paper }), sheet = new Sheet(canvas.getContext('2d'), draws), glass = new Glass(sheet, redraw, under);
   let layers = [], scale = 1, size = [0, 0], clips = [], clip = none, outline = [], dash = [], box = none, gradient = null;
@@ -59,8 +60,8 @@ export const canvasImports = (canvas, { memory, base, redraw, wake, field, copy,
     loom_text_paint(id, row, x, baseline, size, opacity, tinted, color) {
       const block = type.blocks.get(id), width = block?.lines[row]?.width;
       if (width === undefined) return;
-      const y = snap(baseline), rise = block.ascent * size, fall = block.descent * size, slack = (rise + fall) * 0.3 + 2;
-      sheet.put(writing, [x - slack, y - rise - slack, x + width * size + slack, y + fall + slack], clip, [row, x, y, size, opacity, tinted ? 1 : 0, tinted ? color : 0], block);
+      const rise = block.ascent * size, fall = block.descent * size, slack = (rise + fall) * 0.3 + 2;
+      sheet.put(writing, [x - slack, baseline - rise - slack, x + width * size + slack, baseline + fall + slack], clip, [row, x, baseline, size, opacity, tinted ? 1 : 0, tinted ? color : 0], block);
     },
     loom_clip_push(x, y, w, h) {
       clips.push(clip);
@@ -104,9 +105,9 @@ export const canvasImports = (canvas, { memory, base, redraw, wake, field, copy,
       sheet.put(picture, [x - 1, y - 1, x + w + 1, y + h + 1], clip, [images.moment(item, time), x, y, w, h, ix, iy, iw, ih, tl, tr, br, bl, tint, opacity], item);
       return 1;
     },
-    loom_access_active: () => 0,
-    loom_access_node() {},
-    loom_access_action() {},
+    loom_access_active: () => voice()?.asking ? 1 : 0,
+    loom_access_node: (id, part, at, label, value, help) => voice().node(Number(id), part, read(new DataView(memory().buffer), at), string(label), string(value), string(help)),
+    loom_access_action: name => voice().also(string(name)),
     loom_host_redraw: redraw,
     loom_host_wake: wake,
     loom_host_field(session, text, secure, anchor, caret, markedStart, markedEnd, x, y, w, h) {

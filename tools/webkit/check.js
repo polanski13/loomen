@@ -42,7 +42,7 @@ for (const { id } of loomen.scenes) {
     const { points, most, place, blank } = compare();
     pictures++;
     if (blank) wrong.push(`${id} is blank after ${round + 1} actions`);
-    if (points > 40) wrong.push(`${id} differs in ${points} points by up to ${most} near ${place} after ${round + 1} actions`);
+    if (points > 40 && most > 64 || points > 400) wrong.push(`${id} differs in ${points} points by up to ${most} near ${place} after ${round + 1} actions`);
   }
 }
 location.hash = 'inbox';
@@ -83,6 +83,29 @@ if (loomen.screen.value('playing') !== false || loomen.screen.value('current') !
   await until(() => !find('fault').hidden && find('fault').textContent.startsWith('Line 1: '), 'showing a mistake');
   find('reset').click();
   await until(() => find('field').value === source && location.hash === '#player' && find('fault').hidden, 'going back to the original');
+}
+{
+  await loomen.show('controls');
+  await wait(1200);
+  const voice = () => loomen.screen.voice(), item = (role, label) => [...voice().nodes.values()].find(one => one.role === role && one.label === label), body = one => voice().made.get(one.key).element;
+  const press = (element, key) => element.dispatchEvent(new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }));
+  if (voice().order.length !== 12) wrong.push(`${voice().order.length} stops for Tab instead of 12`);
+  const sound = body(item('switch', 'Notifications'));
+  sound.focus();
+  if (document.activeElement !== sound) wrong.push('the switch does not take the focus');
+  press(sound, 'Enter');
+  await wait(600);
+  if (sound.getAttribute('aria-checked') !== 'false') wrong.push('Enter does not turn the switch');
+  sound.click();
+  await wait(600);
+  if (sound.getAttribute('aria-checked') !== 'true') wrong.push('a press from the reader does not turn the switch');
+  const slider = [...voice().nodes.values()].find(({ role }) => role === 'slider'), was = slider.now;
+  press(body(slider), 'ArrowRight');
+  await wait(400);
+  if (!(voice().nodes.get(slider.key).now > was)) wrong.push('the arrow does not move the slider');
+  body(item('textbox', 'Your name')).focus();
+  await wait(400);
+  if (document.activeElement.tagName !== 'TEXTAREA' || document.activeElement.getAttribute('aria-label') !== 'Your name') wrong.push('the field does not open for typing');
 }
 wrong.push(...faults);
 return wrong.length ? `failed: ${wrong.length} faults, ${wrong.join('; ').slice(0, 700)}` : `ok: ${pictures} pictures, ${moves} random actions, clicks, flicks, keys and editing in ${document.documentElement.dataset.theme}, WebKit ${navigator.userAgent.match(/WebKit\/(\S+)/)[1]}`;

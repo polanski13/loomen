@@ -31,6 +31,8 @@ Done:
 - glass, with shaders generated from Loom's own Metal source
 - scrolling: finished rows are kept as pictures and moved instead of being drawn again; glass, moving pictures and anything else that animates is drawn on top of them
 - touch: taps, drags, flicks that roll on, the pull at the edge, long holds, the phone keyboard
+- the keyboard: Tab walks the screen in Loom's order with the same focus ring as on the Mac, Enter and Space press, arrows move sliders and tabs, and Tab leaves the canvas at its end
+- screen readers: the page keeps a tree of the names, roles, values and states that Loom describes, and pressing in it presses in Loom
 - editing a screen in the browser: the picture follows every key and keeps its scroll position and values
 
 Not there yet:
@@ -38,7 +40,7 @@ Not there yet:
 - Firefox and Android have not been tested. Chrome and Safari's engine are checked on a Mac, Safari on an iPhone only in the simulator
 - pinching with two fingers, autocorrection and word suggestions on a phone
 - selecting text with a finger, or across several texts at once
-- screen reader support
+- the screen reader tree is compared with the one Chrome builds from it, but nobody has listened to it with VoiceOver or NVDA yet
 
 ## Build
 
@@ -65,7 +67,7 @@ node tools/demo.mjs
 node tools/serve.mjs
 ```
 
-Open http://localhost:4174. The page has five scenes with their source next to them. Two of them, Motion and Controls, are Loom's own screens and run unchanged. `pack.sh` builds Loom's compiler for the Mac the first time, which takes a few minutes.
+Open http://localhost:4174. The page has five scenes with their source next to them. Two of them are Loom's own screens: Controls runs unchanged, and in Motion the springs keep their own time so that each one looks different. `pack.sh` builds Loom's compiler for the Mac the first time, which takes a few minutes.
 
 Press Edit to change a scene. The code is compiled as you type, in a separate thread. While it has a mistake, the last working picture stays and the message is shown under its line. The changed screen is kept in the address, so the link opens it as you left it, and nothing is sent to a server. An edited screen can import Loom's built-in `loom:` modules, but not other files.
 
@@ -106,6 +108,7 @@ To repeat it, run `npm install` in `tools/versus`, then `node tools/versus/run.m
 | `node tools/demo-edit.mjs` | the editor: changes, mistakes, keys, undo, links, random typing |
 | `node tools/demo-check.mjs` | after random scrolling, clicks and keys, every picture is the same as one drawn from nothing |
 | `node tools/demo-select.mjs [Night\|Day]` | selecting text with the mouse: drags, double and triple clicks, Shift, copying with keys and from the menu |
+| `node tools/demo-voice.mjs [scene\|all] [Night\|Day]` | the keyboard and the screen reader tree: Tab reaches everything, Chrome hears every name, and the mouse, Enter and Space do the same |
 | `node tools/demo-touch.mjs` | the demo under a finger on four phone sizes: taps, drags, flicks, edges, the slider, the field |
 | `node tools/demo-webkit.mjs` | the demo in Safari's engine: random actions, editing and the same picture comparison |
 | `tools/twin/run.sh` | dates, numbers and text functions give the same results as Apple's Foundation |
