@@ -101,11 +101,21 @@ final class Painter {
             for c in Self.children(e) { draw(c, canvas, visible, in: host, ghost: ghost) }
             return
         }
-        let ink = fillInk(e), size = e.frame.size
+        if let host, !ghost, apart(e, canvas, visible, in: host) { return }
+        paint(e, canvas, visible, in: host, ghost: ghost)
+    }
+
+    private func known(_ e: Element, in host: Shown?, ghost: Bool) -> (Shown, Ink?) {
+        let s = e.style, ink = fillInk(e), size = e.frame.size
         let radii = e.kind == .circle ? Radii(Double(min(size.width, size.height) / 2)) : Radii(s, size)
         let look = Look(e, radii, fill: ink, edge: s.borderWidth > 0 ? palette.ink(s.borderColor, "separator") : nil)
         let shown = motions.show(e, look, in: host, ghost: ghost)
         if s.pressScale != 1 { motions.press(e, shown, down: pressed === e) }
+        return (shown, ink)
+    }
+
+    private func paint(_ e: Element, _ canvas: Canvas, _ visible: CGRect, in host: Shown?, ghost: Bool) {
+        let (shown, ink) = known(e, in: host, ghost: ghost)
         guard let host, !ghost, !host.ghosts.isEmpty else { return draw(e, shown, ink, canvas, visible) }
         for ghost in host.ghosts where ghost.below && ghost.order == shown.order { draw(ghost.element, canvas, visible, in: host, ghost: true) }
         draw(e, shown, ink, canvas, visible)
@@ -183,19 +193,21 @@ final class Painter {
         shown.strip = strip
         strip.move(to: top)
         func lay() {
-            strip.lay(x: c.t.tx, y: origin)
-            strip.hang(x: c.t.tx, y: origin, height: place.height) { piece in
+            strip.lay(x: c.t.tx, y: origin, height: place.height) { piece in
                 switch piece {
                 case let .glass(look, frame): _ = glass(look, frame)
+                case let .lens(lift, frame): lens(lift, frame)
                 case let .picture(id, rect, whole, radii, tint, canvas):
                     _ = canvas.image(id, rect, picture: whole, radii, time: time, tint: tint)
                     again(1.0 / 60)
+                case let .live(e, host, canvas, frame):
+                    if frame.intersects(seen) { alive(e, canvas, seen, in: host) }
                 }
             }
-            strip.lay(over: true, x: c.t.tx, y: origin)
         }
         if !e.touched, strip.serves(top, place) {
             lay()
+            shown.penalty = 60
             motions.rest(shown)
             return true
         }
@@ -213,10 +225,45 @@ final class Painter {
         e.quiet()
         lay()
         if !clean {
-            (shown.strip, shown.stripless) = (nil, 60)
+            (shown.strip, shown.stripless, shown.penalty) = (nil, shown.penalty, min(3600, shown.penalty * 2))
             again(1.0 / 60)
         }
         return true
+    }
+
+    private func moves(_ body: () -> Void) -> Bool {
+        let (busy, next) = (restless, wake)
+        (restless, wake) = (false, nil)
+        let calm = motions.calm(body) && !restless && wake == nil
+        (restless, wake) = (busy || restless, next.map { min($0, wake ?? $0) } ?? wake)
+        return !calm
+    }
+
+    private func apart(_ e: Element, _ canvas: Canvas, _ visible: CGRect, in host: Shown) -> Bool {
+        guard let recording else { return false }
+        if let shown = e.renderObject as? Shown, shown.lively {
+            let area = Self.pose(e).then(canvas.t).bounds(CGRect(origin: .zero, size: e.frame.size)).insetBy(dx: -4, dy: -4)
+            if recording.takes(.live(e, host, canvas, area)) {
+                motions.aside { motions.rest(known(e, in: host, ghost: false).0) }
+                var holder: Shown? = host
+                while let x = holder, x.strip == nil {
+                    x.patience = 60
+                    holder = x.host
+                }
+                return true
+            }
+        }
+        let found = recording.moving
+        if moves({ paint(e, canvas, visible, in: host, ghost: false) }), recording.moving == found, let shown = e.renderObject as? Shown {
+            shown.lively = true
+            recording.moving += 1
+        }
+        return true
+    }
+
+    private func alive(_ e: Element, _ canvas: Canvas, _ visible: CGRect, in host: Shown) {
+        guard let shown = e.renderObject as? Shown else { return }
+        motions.alone(shown, in: host) { shown.lively = moves { paint(e, canvas, visible, in: host, ghost: false) } }
     }
 
     private func held(_ id: UInt32, _ rect: CGRect, _ whole: CGRect, _ radii: Radii, _ tint: Ink?, _ c: Canvas) -> Bool {
@@ -226,6 +273,7 @@ final class Painter {
     #else
     private func strip(_: Element, _: Shown, _: Canvas, _: CGRect, _: CGRect, _: (CGRect) -> Void) -> Bool { false }
     private func held(_: UInt32, _: CGRect, _: CGRect, _: Radii, _: Ink?, _: Canvas) -> Bool { false }
+    private func apart(_: Element, _: Canvas, _: CGRect, in _: Shown) -> Bool { false }
     private func kept(_: Element, _: Shown, _: Canvas, _: CGRect, _: CGRect, _: (Canvas, CGRect) -> Void) -> Bool { false }
     #endif
 
@@ -391,7 +439,12 @@ final class Painter {
 
     private func lens(_ pill: Tabs.Pill, _ c: Canvas) {
         let area = c.t.bounds(pill.rect)
-        guard let made = Glass.lens([area.minX, area.minY, area.width, area.height].map { Double($0) }, lift: pill.lift, dark: palette.isDark, screen: [Double(screen.width), Double(screen.height)], scale: scale) else { return }
+        if let recording, recording.takes(.lens(pill.lift, area)) { return }
+        lens(pill.lift, area)
+    }
+
+    private func lens(_ lift: Double, _ area: CGRect) {
+        guard let made = Glass.lens([area.minX, area.minY, area.width, area.height].map { Double($0) }, lift: lift, dark: palette.isDark, screen: [Double(screen.width), Double(screen.height)], scale: scale) else { return }
         _ = Glass.paint(made)
     }
     #else
@@ -642,7 +695,11 @@ final class Painter {
     private func media(_ e: Element, _ c: Canvas, _ rect: CGRect, _ radii: Radii, _ visible: CGRect) {
         let name = Self.source(e)
         if embed?(name, c, CGRect(origin: rect.origin, size: CGSize(width: max(0, e.frame.width - e.style.padding.horizontal), height: max(0, e.frame.height - e.style.padding.top - e.style.padding.bottom))), radii, c.t.bounds(rect).intersects(visible)) == true || art?(name, c, rect) == true {
-            (e.renderObject as? Shown)?.hosts = true
+            var holder: Element? = e
+            while let x = holder {
+                (x.renderObject as? Shown)?.hosts = true
+                holder = x.parent
+            }
             restless = true
             return
         }

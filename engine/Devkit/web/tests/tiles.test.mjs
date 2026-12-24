@@ -4,10 +4,12 @@ import { Grid, rounds } from './help.mjs';
 import { kinds } from '../ops.mjs';
 import { Score } from '../score.mjs';
 import { Sheet } from '../sheet.mjs';
-import { Strip } from '../tiles.mjs';
+import { highest, Strip } from '../tiles.mjs';
 
 const tools = [(context, data, at) => context.ink([data[at], data[at + 1], data[at] + data[at + 2], data[at + 1] + data[at + 3]], data[at + 4])], [width, height] = [40, 60], all = 1e7;
 const quad = ({ put }, [x, y, w, h], color, clip) => put([x, y, x + w, y + h], clip, [x, y, w, h, color]);
+const solid = [(context, data, at) => context.each([data[at], data[at + 1], data[at] + data[at + 2], data[at + 1] + data[at + 3]], cell => context.cells.set(cell, data[at + 4]))];
+const onto = sheet => ({ put: (...call) => sheet.put(0, ...call) });
 const cells = ({ context }) => [...context.cells].sort(([a], [b]) => a - b);
 
 const withGrids = act => {
@@ -81,7 +83,7 @@ test('a list on tiles is the same picture as the list drawn directly', () => wit
     if (change === 4) strip.forget();
     sheet.begin(width, height, scale);
     if (change < 3 || !range || offset < range[0] || offset + height > range[1]) record(sheet, strip, rows, offset, range = [offset - random.whole(0, 80), offset + height + random.whole(0, 200)], known);
-    sheet.put(kinds.strip, [0, 4, width, height], [0, 4, width, height], [0, 4 - offset], strip);
+    sheet.put(kinds.strip, [0, 4, width, height], [0, 4, width, height], [0, 4 - offset], strip.levels[0]);
     head(sheet, color);
     finish(sheet);
     assert.deepEqual(cells(sheet), direct(rows, offset, scale, color), `frame ${frame}, change ${change}`);
@@ -97,7 +99,7 @@ test('moving inside the ready part draws no rows again', () => withGrids(() => {
   for (let offset = 0; offset < 200; offset += 7) {
     sheet.begin(width, height, 2);
     if (!offset) record(sheet, strip, rows, 0, [-100, 400], new Map());
-    sheet.put(kinds.strip, [0, 4, width, height], [0, 4, width, height], [0, 4 - offset], strip);
+    sheet.put(kinds.strip, [0, 4, width, height], [0, 4, width, height], [0, 4 - offset], strip.levels[0]);
     finish(sheet);
     if (!offset) spent = 0;
   }
@@ -113,3 +115,53 @@ test('a row keeps the same place on the strip wherever the list was when it was 
   });
   assert.deepEqual(seen[0], seen[1]);
 }));
+
+test('what floats over a moving list keeps its place among the rows', () => withGrids(() => {
+  const seen = new Set();
+  rounds(120, random => {
+    const scale = random.pick([1, 2]), sheet = new Sheet(new Grid(), solid), strip = new Strip(), clip = [0, 4, width, height], tall = 300;
+    const things = random.many(10, 40, at => ({ floats: random.sure(0.3), box: [even(random, -4, 36), even(random, 0, tall), even(random, 2, 24), even(random, 2, 24)], color: at + 1 }));
+    let refused = false;
+    const float = ({ box, color }, y, own) => quad(onto(sheet), [box[0], box[1] + y, box[2], box[3]], color, own);
+    sheet.begin(width, height, scale);
+    sheet.open(strip, 0, 4, width, [-all, all]);
+    for (const thing of things) {
+      const [x, y, w, h] = thing.box;
+      if (!thing.floats) quad(onto(sheet), [x, y + 4, w, h], thing.color, [0, -all, width, all]);
+      else {
+        const level = strip.hold([x, y + 4, x + w, y + 4 + h], [0, -all, width, all]);
+        refused ||= !level;
+        thing.level = level - 1;
+        seen.add(level);
+      }
+    }
+    sheet.close();
+    if (refused) return;
+    for (let offset = 0; offset < tall; offset += even(random, 2, 60)) {
+      sheet.begin(width, height, scale);
+      for (let level = 0; level <= highest + 1; level++) {
+        if (strip.levels[level]) sheet.put(kinds.strip, clip, clip, [0, 4 - offset], strip.levels[level]);
+        for (const thing of things) if (thing.floats && thing.level === level) float(thing, 4 - offset, clip);
+      }
+      finish(sheet);
+      const plain = new Sheet(new Grid(), solid);
+      plain.begin(width, height, scale);
+      for (const { box: [x, y, w, h], color } of things) quad(onto(plain), [x, y + 4 - offset, w, h], color, clip);
+      finish(plain);
+      assert.deepEqual(cells(sheet), cells(plain), `offset ${offset}`);
+    }
+  });
+  assert.deepEqual([...seen].filter(Boolean).sort(), [1, 2, 3]);
+}));
+
+test('a strip gives up when too many pieces float over each other', () => {
+  const sheet = new Sheet(new Grid(), solid), strip = new Strip(), box = [0, 0, 20, 20], levels = [];
+  sheet.begin(width, height, 1);
+  sheet.open(strip, 0, 0, width, [-all, all]);
+  for (let turn = 0; turn < 4; turn++) {
+    levels.push(strip.hold(box, [0, -all, width, all]));
+    quad(onto(sheet), box, turn + 1, [0, -all, width, all]);
+  }
+  sheet.close();
+  assert.deepEqual(levels, [1, 2, 3, 0]);
+});

@@ -8,6 +8,7 @@ uniform sampler2D layer;
 uniform vec4 values[13];
 out vec4 made;
 void main() { made = texelFetch(layer, ivec2(gl_FragCoord.xy), 0) * values[0].x; }`;
+const twice = text => text.replace('out vec4 made;', 'layout(location = 0) out vec4 made;\nlayout(location = 1) out vec4 again;').replace(/\}\s*$/, 'again = made; }');
 const most = 40, patience = 90;
 
 export class Stage {
@@ -22,7 +23,7 @@ export class Stage {
     if (!gl) return;
     const later = gl.getExtension('KHR_parallel_shader_compile'), head = this.shader(gl.VERTEX_SHADER, corner);
     gl.getExtension('EXT_color_buffer_half_float') ?? gl.getExtension('EXT_color_buffer_float');
-    const made = Object.entries({ ...programs, over }).map(([name, text]) => {
+    const made = Object.entries({ ...programs, over, base: twice(programs.base), blur: twice(programs.blur), down: twice(programs.down) }).map(([name, text]) => {
       const program = gl.createProgram();
       gl.attachShader(program, head);
       gl.attachShader(program, this.shader(gl.FRAGMENT_SHADER, text));
@@ -70,6 +71,14 @@ export class Stage {
     return made;
   }
 
+  blank(width, height, levels, half) {
+    const { gl } = this, texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, half ? gl.RGBA16F : gl.RGBA8, width, height);
+    for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+    return { texture };
+  }
+
   texture(role, width, height, levels = 1, half = false) {
     const { gl, known } = this, key = [role, width, height, levels, half].join();
     let made = known.get(key);
@@ -77,38 +86,35 @@ export class Stage {
     else {
       if (known.size >= most) {
         const [oldest, item] = known.entries().next().value;
-        gl.deleteTexture(item.texture);
+        for (const { texture } of [item, ...item.steps]) gl.deleteTexture(texture);
         for (const frame of item.frames) gl.deleteFramebuffer(frame);
         known.delete(oldest);
       }
-      made = { texture: gl.createTexture(), frames: [] };
-      gl.bindTexture(gl.TEXTURE_2D, made.texture);
-      gl.texStorage2D(gl.TEXTURE_2D, levels, half ? gl.RGBA16F : gl.RGBA8, width, height);
-      for (const [name, value] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MIN_FILTER, levels > 1 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, name, value);
+      made = { ...this.blank(width, height, levels, half), frames: [], steps: [] };
       for (let level = 0; level < levels; level++) {
         made.frames.push(gl.createFramebuffer());
         gl.bindFramebuffer(gl.FRAMEBUFFER, made.frames[level]);
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made.texture, level);
+        if (level === levels - 1) continue;
+        made.steps.push(this.blank(Math.max(1, width >> level), Math.max(1, height >> level), 1, half));
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, made.steps[level].texture, 0);
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       }
     }
     known.set(key, made);
     return made;
   }
 
-  pass(name, target, [width, height], source, { scene, values, level = 0, from, blend = false, clear = false }) {
+  pass(name, target, [width, height], source, { scene, values, level = 0, blend = false, clear = false }) {
     const { gl } = this, { program, scene: sceneAt, values: valuesAt } = this.programs[name];
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.frames[level]);
     gl.viewport(0, 0, width, height);
     if (clear) {
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
-    } else if (!blend) gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+    } else if (!blend) gl.invalidateFramebuffer(gl.FRAMEBUFFER, target.steps[level] ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
     gl.useProgram(program);
     gl.bindTexture(gl.TEXTURE_2D, source.texture);
-    if (from !== undefined) {
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, from);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, from);
-    }
     if (scene) gl.uniform4fv(sceneAt, scene);
     if (values) {
       const padded = new Float32Array(52);
@@ -123,7 +129,7 @@ export class Stage {
   }
 
   pyramid(source, plan) {
-    const { gl } = this, { capOrigin, capSize, cpx, root, origin, base, stored, whole, mips, edge, shrinks, flips, bare, skips, half } = plan;
+    const { capOrigin, capSize, cpx, root, origin, base, stored, whole, mips, edge, shrinks, flips, bare, skips, half } = plan;
     const taken = this.texture('taken', ...capSize, 1, half);
     this.pass('capture', taken, capSize, source, { values: [...capOrigin, ...capSize, cpx, shrinks, ...root, flips, ...origin] });
     if (skips) return taken;
@@ -136,11 +142,8 @@ export class Stage {
     }
     for (; level < mips; level++) {
       const size = stored.map(side => Math.max(1, side >> level));
-      this.pass('down', made, size, made, { values: [...size, 1 / size[0], 1 / size[1], flips], level, from: level - 1 });
+      this.pass('down', made, size, made.steps[level - 1], { values: [...size, 1 / size[0], 1 / size[1], flips], level });
     }
-    gl.bindTexture(gl.TEXTURE_2D, made.texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_BASE_LEVEL, 0);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, mips - 1);
     return made;
   }
 

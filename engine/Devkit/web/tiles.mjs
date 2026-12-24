@@ -2,17 +2,16 @@ import { Area } from './area.mjs';
 import { kinds } from './ops.mjs';
 import { differ, renew, Score } from './score.mjs';
 
-const side = 512, edge = 12;
+export const highest = 3;
+const side = 512, margin = 8;
 const crosses = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-const inside = (a, b) => a[0] >= b[0] - edge && a[1] >= b[1] - edge && a[2] <= b[2] + edge && a[3] <= b[3] + edge;
 
-export class Strip {
+class Level {
   tiles = new Map();
   spare = [];
   fresh = [];
   pictures = [];
   known = null;
-  over = null;
 
   constructor() { [this.now, this.before] = [new Score(), new Score()]; }
 
@@ -23,43 +22,8 @@ export class Strip {
     }
     [this.now, this.before] = [this.before, this.now];
     this.now.clear();
-    Object.assign(this.now, { origin: [x, y] });
-    Object.assign(this, { place: [x, y, width, range, scale], range, glasses: [], clips: [], wide: [], deep: null });
-    this.over?.open(...this.place);
-  }
-
-  above() {
-    if (!this.over) {
-      this.over = new Strip();
-      this.over.open(...this.place);
-    }
-    return this.over.now;
-  }
-
-  pick(kind, box, dx, dy) {
-    const { layer, blend } = kinds, { deep } = this;
-    if (deep) {
-      if (kind === blend) this.deep = null;
-      return deep;
-    }
-    let score = this.now;
-    if (this.glasses.length) {
-      const own = this.within([box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy]), glasses = this.glasses.filter(glass => crosses(glass, own));
-      if (glasses.length || this.wide.some(other => crosses(other, own))) {
-        score = this.above();
-        if (!glasses.some(glass => inside(own, glass))) this.wide.push(own);
-      }
-    }
-    if (kind === layer) this.deep = score;
-    return score;
-  }
-
-  hold(box, clip) {
-    const frame = this.within(clip), own = this.within(box).map((value, k) => k < 2 ? Math.max(value, frame[k]) : Math.min(value, frame[k]));
-    if (this.deep || [...this.wide, ...this.glasses].some(other => crosses(other, own))) return false;
-    this.glasses.push(own);
-    this.clips.push(frame);
-    return true;
+    this.now.origin = [x, y];
+    this.range = range;
   }
 
   close() {
@@ -72,9 +36,7 @@ export class Strip {
       if (to > known[1]) fresh.push([0, known[1], width, to]);
     } else fresh.push([0, from, width, to]);
     this.known = [from, to];
-    this.over?.close();
-    if (this.over && !this.over.now.count && !this.over.fresh.length) this.over = null;
-    this.pictures = [...now.pictures(), ...this.over?.pictures ?? []];
+    this.pictures = now.pictures();
     for (const [at, tile] of tiles) {
       const start = at * tall;
       if (start >= to || start + tall <= from) {
@@ -89,15 +51,7 @@ export class Strip {
     }
   }
 
-  forget() {
-    this.tiles.clear();
-    this.over?.forget();
-  }
-
-  within([left, top, right, bottom]) {
-    const [x, y] = this.now.origin;
-    return [left - x, top - y, right - x, bottom - y];
-  }
+  forget() { this.tiles.clear(); }
 
   tile(at, tools) {
     const { tiles, spare, width, scale, tall, now } = this;
@@ -124,5 +78,65 @@ export class Strip {
       context.drawImage(canvas, x, y + at * tall, canvas.width / scale, tall);
     }
     context.imageSmoothingEnabled = smooth;
+  }
+}
+
+export class Strip {
+  levels = [new Level()];
+  holds = [];
+
+  open(x, y, width, range, scale) {
+    Object.assign(this, { place: [x, y, width, range, scale], holds: [], above: [], deep: null });
+    for (const level of this.levels) level.open(...this.place);
+  }
+
+  get now() { return this.levels[0].now; }
+
+  score(at) {
+    while (this.levels.length <= at) {
+      const made = new Level();
+      made.open(...this.place);
+      this.levels.push(made);
+    }
+    return this.levels[at].now;
+  }
+
+  pick(kind, box, dx, dy) {
+    const { layer, blend } = kinds, { deep, holds, above } = this;
+    if (deep) {
+      if (kind === blend) this.deep = null;
+      return deep;
+    }
+    let at = 0;
+    if (holds.length) {
+      const own = this.within([box[0] + dx, box[1] + dy, box[2] + dx, box[3] + dy]);
+      for (const hold of holds) if (hold.level >= at && crosses(hold.box, own)) at = hold.level + 1;
+      for (const other of above) if (other.level > at && crosses(other.box, own)) at = other.level;
+      if (at) above.push({ box: own, level: at });
+    }
+    const score = this.score(at);
+    if (kind === layer) this.deep = score;
+    return score;
+  }
+
+  hold(area, clip) {
+    if (this.deep) return 0;
+    const frame = this.within(clip), wide = this.within(area).map((value, k) => k < 2 ? Math.max(value - margin, frame[k]) : Math.min(value + margin, frame[k]));
+    const level = [...this.holds, ...this.above].reduce((most, other) => other.level > most && crosses(other.box, wide) ? other.level : most, 0);
+    if (level >= highest) return 0;
+    this.holds.push({ box: wide, clip: frame, level });
+    return level + 1;
+  }
+
+  close() {
+    for (const level of this.levels) level.close();
+    while (this.levels.length > 1 && !this.levels.at(-1).now.count && !this.levels.at(-1).fresh.length) this.levels.pop();
+  }
+
+  forget() { for (const level of this.levels) level.forget(); }
+
+  within([left, top, right, bottom]) {
+    const [x, y] = this.place;
+    return [left - x, top - y, right - x, bottom - y];
   }
 }

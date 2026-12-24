@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Grid, rounds } from './help.mjs';
-import { Area } from '../area.mjs';
+import { Area, whole } from '../area.mjs';
 import { Sheet } from '../sheet.mjs';
 
 const tools = [(context, data, at, end, thing) => context.ink(data.subarray(at, at + 4), data[at + 4] + (thing?.shade ?? 0))];
@@ -75,4 +75,10 @@ test('an area covers everything added to it, in few separate boxes', () => round
     const seen = [Math.max(0, left), Math.max(0, top), Math.min(400, right), Math.min(300, bottom)];
     if (seen[2] > seen[0] && seen[3] > seen[1]) assert.ok(area.boxes.some(box => box[0] <= seen[0] && box[1] <= seen[1] && box[2] >= seen[2] && box[3] >= seen[3]));
   }
+}));
+
+test('a line between two pixels goes the same way on every frame', () => rounds(2000, random => {
+  const at = random.whole(-4000, 4000), noise = (random.next() - 0.5) / 100;
+  assert.equal(whole(at + 0.5 + noise), at + 1);
+  assert.equal(whole(at + noise), at);
 }));

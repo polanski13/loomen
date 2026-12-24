@@ -34,7 +34,7 @@ final class Shown {
     #if os(WASI) && !LOOM_RECORD
     var kept: Kept?
     var strip: Strip?
-    var stripless = 0
+    var stripless = 0, penalty = 60, lively = false
     func forget() { (kept, reach) = (nil, nil) }
     #else
     func forget() {}
@@ -126,6 +126,21 @@ final class Motions {
     }
 
     func rest(_ shown: Shown) { shown.rest = shown.before }
+
+    #if os(WASI) && !LOOM_RECORD
+    func aside(_ body: () -> Void) {
+        let was = live
+        body()
+        live = was
+    }
+
+    func alone(_ shown: Shown, in host: Shown, _ body: () -> Void) {
+        let (last, order, before, next) = (shown.tick, shown.order, host.before, host.next)
+        host.before = last
+        body()
+        (shown.tick, shown.order, shown.rest, host.before, host.next) = (last, order, tick, before, next)
+    }
+    #endif
 
     func note(_ result: UpdateResult) {
         if !result.changed.isEmpty || !result.removed.isEmpty { notes += 1 }

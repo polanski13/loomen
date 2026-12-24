@@ -1,3 +1,4 @@
+import { whole } from './area.mjs';
 import { Glass } from './glass.mjs';
 import { Images } from './images.mjs';
 import { kinds, tools } from './ops.mjs';
@@ -22,7 +23,7 @@ export const canvasImports = (canvas, { memory, base, redraw, wake, field, copy,
     gradient = null;
     return made;
   };
-  const snap = value => Math.round(value * scale) / scale;
+  const snap = value => whole(value * scale) / scale;
   const edges = (at, size) => {
     const from = snap(at);
     return [from, size > 0 ? Math.max(1 / scale, snap(at + size) - from) : 0];
@@ -155,16 +156,16 @@ export const canvasImports = (canvas, { memory, base, redraw, wake, field, copy,
         return fault | faults();
       }
       if (step === 3) return Number(strips.delete(id));
-      if (step === 4) return Number(!sheet.lifted && sheet.strip.hold([x, y, x + width, y + from], clip));
-      if (step === 6) {
-        const [left, top, right, bottom] = strips.get(id).clips[width];
+      if (step === 4) return sheet.lifted ? 0 : sheet.strip.hold([x, y, x + width, y + from], clip);
+      if (step === 5) {
+        const [left, top, right, bottom] = strips.get(id).holds[width].clip;
         env.loom_clip_push(left + x, top + y, right - left, bottom - top);
         return id;
       }
-      const strip = step === 5 ? strips.get(id).over : strips.get(id);
-      if (!strip) return 0;
-      for (const item of strip.pictures) item.shown = true;
-      sheet.put(kinds.strip, clip, clip, [x, y], strip);
+      const level = strips.get(id).levels[width];
+      if (!level) return 0;
+      for (const item of level.pictures) item.shown = true;
+      sheet.put(kinds.strip, clip, clip, [x, y], level);
       return id;
     },
     loom_web_glass(at, count) {

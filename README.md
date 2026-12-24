@@ -27,10 +27,10 @@ Done:
 - lists with thousands of rows, nested scrolling, rubber banding
 - springs, transitions and keyframes
 - glass, with shaders generated from Loom's own Metal source
+- scrolling: finished rows are kept as pictures and moved instead of being drawn again; glass, moving pictures and anything else that animates is drawn on top of them
 
 In progress:
 
-- scrolling: finished rows are kept as pictures and moved instead of being drawn again
 - a demo page and a playground
 
 Not there yet:

@@ -52,3 +52,4 @@ writeFileSync(join(root, 'build/tests.json'), JSON.stringify({ tally, bad }, nul
 for (const b of bad) console.log(`${b.kind} ${b.test}\n${b.why.map(w => '    ' + w.slice(-230)).join('\n')}`);
 const ok = !bad.length && tally.passed > 0 && tally.unreached === 0;
 console.log(`VERDICT ${ok ? 'ok' : 'failed'}: ${classes.length} classes, ${names.length} tests listed, ${JSON.stringify(tally)}`);
+process.exitCode = ok ? 0 : 1;
