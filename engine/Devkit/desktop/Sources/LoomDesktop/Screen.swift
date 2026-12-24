@@ -23,6 +23,7 @@ final class Screen: LoomRuntimeDelegate {
     private var calls: [(name: String, arguments: [Value])] = []
     private var updates: [String: Value]
     var insets: (top: Double, bottom: Double)?
+    var routesKeys = false
     private var known: [ObjectIdentifier: Element] = [:]
     private var walked: [Int] = []
     private var given: [String: Value] = [:]
@@ -98,6 +99,7 @@ final class Screen: LoomRuntimeDelegate {
         initialSize = options.size ?? CGSize(width: scenario.width ?? 420, height: scenario.height ?? 700)
         size = initialSize
         insets = options.insets
+        routesKeys = options.keys
     }
 
     init(document: Document, title: String, size: CGSize, state: [String: Value], paper: String? = nil) throws {
@@ -1181,7 +1183,7 @@ final class Screen: LoomRuntimeDelegate {
         return true
     }
 
-    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z"]
+    static let keys = ["enter", "backspace", "delete", "left", "right", "up", "down", "home", "end", "tab", "escape", "pageup", "pagedown", "a", "c", "x", "z", "space"]
 
     var editing: Bool { painter.field?.element != nil || nested.values.contains(where: \.editing) }
 
@@ -1207,7 +1209,7 @@ final class Screen: LoomRuntimeDelegate {
         if painter.field == nil, let child = nested.values.first(where: \.editing) ?? hoveredChild { return child.key(name, modifiers: modifiers) }
         if let field = painter.field, let e = field.element, field.edit.marked == nil, let key = FieldTexts.key(e), pressed?(key, name, field.edit.selection) == true { return }
         if name == "tab" { return tab(back: extending) }
-        guard let field = painter.field, let e = field.element else { return page(name) }
+        guard let field = painter.field, let e = field.element else { return routed(name, modifiers) ? () : page(name) }
         let far = command && modifiers & 8 != 0
         if field.edit.marked != nil, name != "z" {
             edited(field) { if ["backspace", "escape"].contains(name) { $0.cancel() } else { $0.unmark() } }

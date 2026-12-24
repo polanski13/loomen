@@ -11,3 +11,4 @@ BINARYEN=version_134.a
 BINARYEN_SUM=59b85a599916ea2956cf2cd83d7daf26911b3aa695c2102bb1daf39b818d732c
 OPTIMIZER=$ROOT/build/binaryen/binaryen-$BINARYEN/bin/wasm-opt
 FEATURES="--enable-bulk-memory --enable-sign-ext --enable-mutable-globals --enable-nontrapping-float-to-int --enable-reference-types --enable-multivalue --enable-simd"
+mkdir -p "$ROOT/build"

@@ -13,7 +13,7 @@ export const unpack = bytes => {
 };
 
 export const open = async (canvas, module, { files, more, steady = false, base = '', options = [], target = canvas, quiet = false, under, watched, event = () => {} }) => {
-  let api, input = new Uint8Array(0), pending = 0, timer = 0, closed = false, painted = 0, told;
+  let api, input = new Uint8Array(0), pending = 0, timer = 0, closed = false, painted = 0, moment = 0, told;
   const memory = () => api.memory, failed = error => { closed = true; event('failed', String(error?.stack ?? error)); };
   const tick = now => {
     pending = 0;
@@ -24,7 +24,8 @@ export const open = async (canvas, module, { files, more, steady = false, base =
       if (width && height && canvas.checkVisibility({ visibilityProperty: true })) {
         const ratio = devicePixelRatio;
         surface.begin(width, height, ratio);
-        api.loom_web_frame(width, height, ratio, now / 1000);
+        moment = Math.max(moment, now);
+        api.loom_web_frame(width, height, ratio, moment / 1000);
         painted++;
         const changed = surface.finish();
         event('frame', performance.now() - started);

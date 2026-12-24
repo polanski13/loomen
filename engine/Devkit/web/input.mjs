@@ -1,6 +1,6 @@
 const apple = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? ''), none = 0xffffffff;
 const names = { Enter: 'enter', Backspace: 'backspace', Delete: 'delete', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end', Tab: 'tab', Escape: 'escape', PageUp: 'pageup', PageDown: 'pagedown' };
-const held = event => event.shiftKey | event.ctrlKey << 1 | event.altKey << 2 | event.metaKey << 3 | (apple ? event.metaKey : event.ctrlKey) << 4;
+const held = event => event.shiftKey | event.ctrlKey << 1 | event.altKey << 2 | event.metaKey << 3 | (apple ? event.metaKey : event.ctrlKey) << 4 | event.repeat << 5;
 const buttons = [0, 2, 1];
 
 export const notched = (event, mac = apple) => event.deltaMode !== 0 || (mac ? event.deltaY * 2 % 1 !== 0 : event.deltaX === 0 && Math.abs(event.deltaY) >= 100 && event.deltaY % 1 === 0);
@@ -56,7 +56,7 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
   const key = event => {
     if (composing || event.isComposing) return;
     const command = apple ? event.metaKey : event.ctrlKey, letter = event.code.replace(/^Key/, '').toLowerCase();
-    const name = names[event.key] ?? (command && 'acxz'.includes(letter) ? letter : null);
+    const name = names[event.key] ?? (event.key === ' ' && event.target === canvas ? 'space' : command && 'acxz'.includes(letter) ? letter : null);
     if (!name) return;
     event.preventDefault();
     send(name, api => api.loom_web_key(held(event)));

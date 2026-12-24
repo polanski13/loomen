@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>React</title>
+<style>
+  * { box-sizing: border-box; margin: 0; } body { height: 100dvh; overflow: hidden; background: #1c1c1e; color: #fff; font: 13px/16px -apple-system, system-ui; }
+  #root, main { height: 100%; } main { overflow: auto; padding: 12px 8px 84px; } h1 { font: 700 26px/32px -apple-system, system-ui; padding: 12px 10px; }
+  .row { display: flex; align-items: center; gap: 10px; height: 64px; padding: 8px 10px; border-radius: 12px; content-visibility: auto; contain-intrinsic-size: auto 64px; } .chosen { background: #3e88f7; }
+  .cover { flex: none; width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; font-size: 17px; font-weight: 600; }
+  .body { flex: 1; min-width: 0; display: grid; gap: 2px; } .line { display: flex; justify-content: space-between; align-items: center; gap: 6px; height: 20px; white-space: nowrap; } .line span { overflow: hidden; text-overflow: ellipsis; }
+  b { font-weight: 600; } time, span { color: #98989f; } time { font-size: 12px; } .chosen time, .chosen span { color: #fff; }
+  i { font: 500 12px/16px -apple-system, system-ui; padding: 2px 6px; border-radius: 10px; background: #3e88f7; } .line .typing { color: #3e88f7; }
+  s { display: inline-block; width: 5px; height: 5px; margin-right: 3px; border-radius: 3px; background: #3e88f7; animation: dot .9s infinite; } s:nth-child(2) { animation-delay: -.3s; } s:nth-child(3) { animation-delay: -.6s; }
+  @keyframes dot { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+  nav { position: fixed; bottom: 12px; left: 50%; translate: -50%; display: flex; padding: 4px; border-radius: 29px; background: #3a3a3c99; backdrop-filter: blur(12px) saturate(1.6); border: .5px solid #ffffff30; }
+  button { width: 74px; height: 50px; border: 0; background: none; color: #fff; font: 500 10px/12px -apple-system, system-ui; display: grid; place-items: center; align-content: center; gap: 2px; } svg { width: 22px; height: 22px; fill: currentColor; } .on { color: #3e88f7; }
+</style>
+<div id="root"></div><script type="module" src="app.js"></script></html>

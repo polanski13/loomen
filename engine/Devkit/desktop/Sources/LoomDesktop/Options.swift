@@ -31,7 +31,7 @@ struct Options {
                        [--icons folder] [--strings file.strings] [--media file.json] [--background color] [--insets top,bottom] [--size WxH] [--scale n] [--verbose]
                        [--shot out.png] [--click x,y] [--menu x,y] [--hover x,y] [--scroll x,y,dx,dy] [--type text] [--key name]
                        [--preedit text[@start,end]] [--commit text] [--drag x,y,path[,path]] [--drop x,y,path[,path]]
-                       [--select x,y,x,y,clicks] [--pinch x,y,scale] [--wait seconds]
+                       [--select x,y,x,y,clicks] [--pinch x,y,scale] [--wait seconds] [--keys]
                        [--bench scenario --json out.json] [--frames 240]
     """
 
@@ -49,6 +49,7 @@ struct Options {
     var shot: String?
     var steps: [Step] = []
     var verbose = false
+    var keys = false
     var bench: String?
     var report: URL?
     var frames = 240
@@ -106,6 +107,10 @@ struct Options {
             }
             if argument == "--verbose" {
                 verbose = true
+                continue
+            }
+            if argument == "--keys" {
+                keys = true
                 continue
             }
             guard let value = rest.popFirst() else { throw Failure("\(argument) needs a value\n" + Self.usage) }

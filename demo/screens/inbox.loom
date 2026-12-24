@@ -1,0 +1,58 @@
+title "Inbox"
+state tab = 0
+state chosen = 1
+state total = 1000
+
+let people = ["Nina Farrow", "Trail Runners", "Font Nerds", "Leo Marsh", "Night Trains", "Yara Holm", "Book Club", "Iris Vale", "Coffee Notes", "Pavel Reed", "Map Makers", "Studio Desk", "June Abbot", "Garden Plot"]
+let lines = ["See you by the north gate", "The new build feels much lighter", "Can you send the sketch again?", "Tickets are booked for Friday", "Thanks, that fixed it", "I left the keys with the neighbour", "Three more pages and it is done", "Who has the big tripod?", "Rain until noon, then clear", "Moved the meeting to ten"]
+let days = ["Now", "12:40", "11:05", "Tue", "Mon", "Sun", "Sat"]
+
+func who(n) = people[n * 5 % count(people)]
+func initials(name) = join(map(split(name, " "), word => substring(word, 0, 1)), "")
+
+component Dots() {
+    HStack(spacing: 3) {
+        for i in range(3) key i {
+            Circle().fill(.accent).frame(width: 5, height: 5).keyframes(opacity: [[0.25, 1, 0.25], [0.5, 0.8, 0.3], [1, 0.4, 0.8]][i], duration: 0.9, repeat: true)
+        }
+    }.frame(height: 18)
+}
+
+component Row(n) {
+    HStack(spacing: 10) {
+        ZStack { Text(initials(who(n))).font(size: 17).weight(.semibold).color(.white) }
+            .frame(width: 48, height: 48).gradient(colors: [hsl(n * 47 % 360, 75, 68), hsl((n * 47 + 24) % 360, 70, 52)], angle: 90).cornerRadius(24)
+        VStack(spacing: 2, alignment: .leading) {
+            HStack {
+                Text(who(n)).weight(.semibold).lineLimit(1)
+                Spacer()
+                Text(days[min(floor(n / 3), 6)]).font(size: 12).color(n == chosen ? .accentText : .secondary)
+            }.fillWidth()
+            HStack(spacing: 6) {
+                if n % 9 == 2 { Dots(); Text("typing").color(.accent) }
+                else { Text(lines[n * 7 % count(lines)]).color(n == chosen ? .accentText : .secondary).lineLimit(1) }
+                Spacer()
+                if n % 4 == 1 && n != chosen { Text("\(n % 17 + 1)").font(size: 12).weight(.medium).color(.white).padding(h: 6, v: 2).background(.accent).cornerRadius(10) }
+            }.fillWidth().frame(height: 20)
+        }.grow()
+    }.padding(h: 10, v: 8).fillWidth().color(n == chosen ? .accentText : .text).background(n == chosen ? .accent : .clear).cornerRadius(12).onTap { chosen = n }
+}
+
+ZStack(alignment: .bottom) {
+    ScrollView {
+        VStack(spacing: 0, alignment: .leading) {
+            Text("Inbox").font(.largeTitle).padding(h: 10, v: 12)
+            List(spacing: 0) {
+                for n in range(total) key n { Row(n: n) }
+            }.fillWidth()
+        }.padding(top: 12, bottom: 84, leading: 8, trailing: 8)
+    }.fill()
+    HStack(spacing: 0) {
+        for name, i in ["Inbox", "Calls", "Files", "You"] key name {
+            VStack(spacing: 2) {
+                Image(["tray.fill", "phone.fill", "folder.fill", "person.fill"][i]).frame(width: 22, height: 22)
+                Text(name).font(size: 10).weight(.medium)
+            }.color(i == tab ? .accent : .text).frame(width: 74, height: 50).onTap { withAnimation(0.3) { tab = i } }
+        }
+    }.padding(4).glass(radius: 29, interactive: true).margin(bottom: 12)
+}.fill().background(.background)

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Loom screens drawn in the browser by the same Swift engine, compiled to WebAssembly.">
+<title>Loomen</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="demo.css">
+<link rel="preload" href="loom.wasm" as="fetch" type="application/wasm" crossorigin>
+<script type="module" src="demo.mjs"></script>
+<body>
+  <header>
+    <h1>Loomen</h1>
+    <p>Loom screens in the browser. One <code>.loom</code> file, the same Swift engine as on a Mac, drawn on a canvas.</p>
+    <div id="scenes" role="tablist" aria-label="Scenes" aria-orientation="vertical"></div>
+    <footer>
+      <button id="theme" type="button">Dark</button>
+      <a href="https://github.com/polanski13/loomen">Source on GitHub</a>
+      <output id="state"></output>
+    </footer>
+  </header>
+  <main id="scene" role="tabpanel">
+    <div id="stage"><canvas></canvas><p id="wait" role="status" hidden></p></div>
+    <p id="about"></p>
+  </main>
+  <section aria-label="Source of the scene">
+    <div><span id="name"></span><button id="copy" type="button">Copy</button></div>
+    <pre id="source" tabindex="0"></pre>
+  </section>
+</body>
+</html>

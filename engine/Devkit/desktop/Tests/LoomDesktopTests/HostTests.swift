@@ -185,4 +185,23 @@ final class HostTests: XCTestCase {
         screen.key("tab", modifiers: 0)
         XCTAssertFalse(screen.editing)
     }
+
+    func testKeysReachTheDocumentOnlyWhenTheHostRoutesThem() throws {
+        let screen = try open("""
+        state heard = []
+        on key(name, held, again) { heard = heard + [name + ":" + join(held, "+") + (again ? "!" : "")] }
+        TextField("Name").id("name")
+        """)
+        screen.frame(size, scale: 1, time: 0)
+        screen.key("right", modifiers: 0)
+        XCTAssertEqual(screen.runtime.value(of: "heard"), [])
+        screen.routesKeys = true
+        for (name, held) in [("right", 0), ("enter", 1), ("backspace", 4), ("pageup", 34), ("space", 8), ("tab", 0)] as [(String, UInt32)] { screen.key(name, modifiers: held) }
+        XCTAssertTrue(screen.editing)
+        screen.key("left", modifiers: 0)
+        screen.key("escape", modifiers: 0)
+        XCTAssertFalse(screen.editing)
+        screen.key("escape", modifiers: 0)
+        XCTAssertEqual(screen.runtime.value(of: "heard"), ["right:", "return:shift", "delete:option", "pageUp:ctrl!", "space:cmd", "escape:"])
+    }
 }

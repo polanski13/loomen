@@ -56,21 +56,41 @@ struct Canvas {
     var trim: Trim?
     var rows = false
 
-    private func rounded(_ rect: CGRect, _ radii: Radii) -> (CGRect, Radii) {
-        guard let clip, !clip.radii.isZero else { return (rect, radii) }
-        let shared = rect.intersection(clip.rect)
-        guard !shared.isNull, shared.width > 0, shared.height > 0 else { return (.zero, radii) }
-        var out = radii
-        let c = clip.rect
-        func near(_ x: CGFloat, _ y: CGFloat, _ cx: CGFloat, _ cy: CGFloat, _ radius: Double) -> Double {
-            let dx = Double(abs(x - cx)), dy = Double(abs(y - cy))
-            return dx < 0.5 && dy < 0.5 ? radius : 0
+    private func rounded(_ rect: CGRect, _ radii: Radii) -> Carve {
+        guard let clip, !clip.radii.isZero else { return .box(rect, radii) }
+        return Carve.shape(rect, radii, in: clip.rect, clip.radii)
+    }
+
+    private func trace(_ points: [CGPoint], within area: CGRect? = nil) {
+        if let area {
+            for corner in [area.origin, CGPoint(x: area.maxX, y: area.maxY)] {
+                loom_path_move(Float(corner.x), Float(corner.y))
+                loom_path_close()
+            }
         }
-        out.tl = max(out.tl, near(shared.minX, shared.minY, c.minX, c.minY, clip.radii.tl))
-        out.tr = max(out.tr, near(shared.maxX, shared.minY, c.maxX, c.minY, clip.radii.tr))
-        out.br = max(out.br, near(shared.maxX, shared.maxY, c.maxX, c.maxY, clip.radii.br))
-        out.bl = max(out.bl, near(shared.minX, shared.maxY, c.minX, c.maxY, clip.radii.bl))
-        return (shared, out)
+        for (i, p) in points.enumerated() { i == 0 ? loom_path_move(Float(p.x), Float(p.y)) : loom_path_line(Float(p.x), Float(p.y)) }
+        loom_path_close()
+    }
+
+    private func carved(_ points: [CGPoint], _ area: CGRect, _ radii: Radii, _ ink: Ink, _ g: Gradient?, _ border: Double, _ borderInk: Ink) {
+        guard points.count > 2 else { return }
+        if ink.a > 0 || g != nil {
+            loom_path_begin()
+            trace(points, within: g == nil ? nil : area)
+            if let g { gradient(g) }
+            loom_path_fill(ink.packed, false)
+        }
+        guard border > 0 else { return }
+        let (inside, corners) = Carve.ring(area, radii, border)
+        loom_path_begin()
+        trace(points)
+        if inside.width > 0, inside.height > 0 {
+            switch rounded(inside, corners) {
+            case let .box(rect, radii): if rect.width > 0 { trace(Carve.outline(rect, radii.clamped(rect.size).corners)) }
+            case let .path(points): if points.count > 2 { trace(points) }
+            }
+        }
+        loom_path_fill(borderInk.faded(alpha).packed, true)
     }
 
     private func outline(_ r: CGRect, _ radii: Radii) {
@@ -131,8 +151,14 @@ struct Canvas {
             }
             return
         }
-        let (r, c) = rounded(t.bounds(rect), radii.map { $0 * t.magnitude })
+        let area = t.bounds(rect), own = radii.map { $0 * t.magnitude }
+        var (r, c) = (area, own)
+        switch rounded(area, own) {
+        case let .path(points): return carved(points, area, own, ink, g, border * t.magnitude, borderInk)
+        case let .box(box, corners): (r, c) = (box, corners)
+        }
         guard r.width > 0, r.height > 0 else { return }
+        if r != area, g != nil || border > 0 { return carved(Carve.outline(r, c.clamped(r.size).corners), area, own, ink, g, border * t.magnitude, borderInk) }
         if let g { gradient(g) }
         loom_quad(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height), Float(c.tl), Float(c.tr), Float(c.br), Float(c.bl), ink.packed,
                   Float(border * t.magnitude), borderInk.faded(alpha).packed)
@@ -189,7 +215,11 @@ struct Canvas {
 
     func image(_ id: UInt32, _ rect: CGRect, picture: CGRect, _ radii: Radii, time: Double, tint: Ink?) -> Bool {
         let area = t.bounds(rect), whole = t.bounds(picture)
-        let (r, c) = rounded(area, radii.map { $0 * t.magnitude })
+        var (r, c) = (area, radii.map { $0 * t.magnitude })
+        switch rounded(area, c) {
+        case let .box(box, corners): (r, c) = (box, corners)
+        case .path: (r, c) = Carve.close(area, c, in: clip?.rect ?? area, clip?.radii ?? Radii())
+        }
         guard r.width > 0, r.height > 0 else { return true }
         return loom_image_paint(id, time, Float(r.minX), Float(r.minY), Float(r.width), Float(r.height), Float(whole.minX), Float(whole.minY), Float(whole.width), Float(whole.height),
                                 Float(c.tl), Float(c.tr), Float(c.br), Float(c.bl), tint?.packed ?? 0, Float(alpha))

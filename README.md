@@ -4,7 +4,9 @@
 
 Loom describes a screen in a `.loom` file and draws it natively on Apple platforms. Loomen compiles the same Swift engine to WebAssembly and draws the same files on a web page. The goal is that a screen looks and behaves in the browser the way it does on a Mac.
 
-This is an unofficial project and is not affiliated with Telegram. It is early work: the engine builds and passes its tests, and there is no ready-made demo page here yet.
+This is an unofficial project and is not affiliated with Telegram. It is early work: the engine builds and passes its tests, and there is a demo page you can build and open.
+
+![The demo page: a list of scenes, the Inbox scene running, and its source](demo/preview.jpg)
 
 ## How it works
 
@@ -31,7 +33,7 @@ Done:
 
 In progress:
 
-- a demo page and a playground
+- a playground where you can edit a screen and see it change
 
 Not there yet:
 
@@ -53,6 +55,42 @@ node tools/shaders.mjs
 
 `node tools/size.mjs build/LoomWeb.wasm 1.25` prints the size of the engine and fails if it is over 1.25 MB with Brotli.
 
+## Demo
+
+After the build above:
+
+```bash
+tools/pack.sh
+node tools/demo.mjs
+node tools/serve.mjs
+```
+
+Open http://localhost:4174. The page has five scenes with their source next to them. Two of them, Motion and Controls, are Loom's own screens and run unchanged. `pack.sh` builds Loom's compiler for the Mac the first time, which takes a few minutes.
+
+## Compared with React
+
+The same screen, a list of 1,000 rows under a glass bar, written in Loom ([inbox.loom](demo/screens/inbox.loom)) and in React 19 with plain CSS ([react.jsx](tools/versus/react.jsx)).
+
+| | Loomen | React |
+| --- | --- | --- |
+| Download with Brotli | 1,325 KB | **54 KB** |
+| List visible, 50 Mbps | 424 ms | **93 ms** |
+| List visible, 9 Mbps | 1,751 ms | **236 ms** |
+| Scrolling 40 rows, work per frame | 8.8 | **4.7** |
+| Scrolling 1,000 rows, work per frame | **11.0** | 13.3 |
+| Three animated dots, work per frame | 5.6 | **3.5** |
+| Choosing another row out of 1,000 | **13.7** | 18.5 |
+| Choosing another row out of 10,000 | **12.0** | 106 |
+| Going from 1,000 to 10,000 rows | **6 ms** | 190 ms |
+| Memory, 1,000 rows | 508 MB | **380 MB** |
+| Memory, 10,000 rows | 487 MB | **430 MB** |
+
+Work is in millions of processor instructions in Chrome's page and graphics processes together. Memory is the whole of those two processes. Measured on a MacBook Air M4 in Chrome at 390 × 720 points, 2x. Both pages hold 60 frames a second while scrolling. The React page uses memoised rows and `content-visibility`, and no library for long lists; with one, long lists would cost it less.
+
+In short, React starts much faster, takes less memory and scrolls short lists for less work. Loomen creates only the rows on the screen, so a list of 10,000 costs it the same as a list of 1,000.
+
+To repeat it, run `npm install` in `tools/versus`, then `node tools/versus/run.mjs` with `start`, `scroll`, `many` or `memory`.
+
 ## Tests
 
 | Command | What it checks |
@@ -61,6 +99,8 @@ node tools/shaders.mjs
 | `tools/test-desktop.sh` | the renderer |
 | `tools/test-native.sh` | the engine on a Mac |
 | `tools/test-build.sh && node --stack-size=3900 tools/test-run.mjs` | the engine's tests inside WebAssembly |
+| `node tools/demo-page.mjs` | the demo page: tabs, keys, theme, resizing, seven window widths |
+| `node tools/demo-check.mjs` | after random scrolling, clicks and keys, every picture is the same as one drawn from nothing |
 | `tools/twin/run.sh` | dates, numbers and text functions give the same results as Apple's Foundation |
 
 ## Changes to Loom

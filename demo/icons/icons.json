@@ -1,0 +1,53 @@
+{
+  "tray.fill": {
+    "file": "tray.fill.svg"
+  },
+  "phone.fill": {
+    "file": "phone.fill.svg"
+  },
+  "folder.fill": {
+    "file": "folder.fill.svg"
+  },
+  "person.fill": {
+    "file": "person.fill.svg"
+  },
+  "play.fill": {
+    "file": "play.fill.svg"
+  },
+  "pause.fill": {
+    "file": "pause.fill.svg"
+  },
+  "forward.fill": {
+    "file": "forward.fill.svg"
+  },
+  "backward.fill": {
+    "file": "backward.fill.svg"
+  },
+  "heart.fill": {
+    "file": "heart.fill.svg"
+  },
+  "star.fill": {
+    "file": "star.fill.svg"
+  },
+  "sparkles": {
+    "file": "sparkles.svg"
+  },
+  "speaker.fill": {
+    "file": "speaker.fill.svg"
+  },
+  "doc.fill": {
+    "file": "doc.fill.svg"
+  },
+  "checkmark": {
+    "file": "checkmark.svg"
+  },
+  "chevron.left": {
+    "file": "chevron.left.svg"
+  },
+  "chevron.right": {
+    "file": "chevron.right.svg"
+  },
+  "xmark": {
+    "file": "xmark.svg"
+  }
+}
