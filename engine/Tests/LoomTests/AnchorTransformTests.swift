@@ -3,7 +3,7 @@ import LoomGeometry
 import XCTest
 
 final class AnchorTransformTests: XCTestCase {
-    private let tolerance: CGFloat = 1e-9
+    private let tolerance: CGFloat = placementAccuracy
 
     func testCorner() {
         let bounds = CGRect(x: 0, y: 0, width: 100, height: 50)

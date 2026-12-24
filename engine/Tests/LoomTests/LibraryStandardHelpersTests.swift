@@ -50,8 +50,8 @@ final class LibraryStandardHelpersTests: XCTestCase {
     }
 
     func testFormatCurrencyCoversAllCurrenciesAndEdgeCases() {
-        func fmt(_ amount: Int, _ code: String) -> Value {
-            libs.callPure("format.currency", [.int(amount), .string(code)])
+        func fmt(_ amount: Int64, _ code: String) -> Value {
+            libs.callPure("format.currency", [wide(amount), .string(code)])
         }
 
         XCTAssertEqual(fmt(0, "USD"), .string("$0.00"))
@@ -60,7 +60,8 @@ final class LibraryStandardHelpersTests: XCTestCase {
         XCTAssertEqual(fmt(-5, "USD"), .string("-$0.05"))
         XCTAssertEqual(fmt(123_456_789, "USD"), .string("$1,234,567.89"))
         XCTAssertEqual(fmt(-123_456_789, "USD"), .string("-$1,234,567.89"))
-        XCTAssertEqual(fmt(Int.min, "USD"), .string("-$92,233,720,368,547,758.08"))
+        XCTAssertEqual(fmt(-9_007_199_254_740_991, "USD"), .string("-$90,071,992,547,409.91"))
+        if hasExactWideIntegers { XCTAssertEqual(fmt(.min, "USD"), .string("-$92,233,720,368,547,758.08")) }
 
         XCTAssertEqual(fmt(123_456, "EUR"), .string("1\u{00A0}234,56 €"))
         XCTAssertEqual(fmt(123_456, "eur"), .string("1\u{00A0}234,56 €"))
@@ -196,7 +197,7 @@ final class LibraryStandardHelpersTests: XCTestCase {
         XCTAssertEqual(libs.callPure("text.number", [.string("")]), .null)
         XCTAssertEqual(libs.callPure("text.number", [.string("1,234")]), .int(1234))
         XCTAssertEqual(libs.callPure("text.number", [.string("00042")]), .int(42))
-        XCTAssertEqual(libs.callPure("text.number", [.string("12345678901234567899")]), .int(123_456_789_012_345_678))
+        XCTAssertEqual(libs.callPure("text.number", [.string("12345678901234567899")]), wide(123_456_789_012_345_678))
         XCTAssertEqual(libs.callPure("text.number", [.string("5\u{0301}78")]), .int(78))
         XCTAssertEqual(libs.callPure("text.number", [.string("١٢٣")]), .null)
 
@@ -228,8 +229,8 @@ final class LibraryStandardHelpersTests: XCTestCase {
             calendar.timeZone = .current
             return calendar
         }()
-        for (year, month, day) in [(2024, 2, 29), (2026, 3, 29), (1900, 1, 1), (4, 1, 1)] {
-            let expected = calendar.date(from: DateComponents(year: year, month: month, day: day)).map { Value.int(Int(calendar.startOfDay(for: $0).timeIntervalSince1970)) }
+        for (year, month, day) in [(2024, 2, 29), (2026, 3, 29), (1900, 1, 1), (4, 1, 1), (2038, 1, 20), (2100, 7, 1)] {
+            let expected = calendar.date(from: DateComponents(year: year, month: month, day: day)).map { wide(Int64(calendar.startOfDay(for: $0).timeIntervalSince1970)) }
             XCTAssertNotNil(expected)
             XCTAssertEqual(libs.callPure("time.dayStart", [.int(year), .int(month), .int(day)]), expected)
         }

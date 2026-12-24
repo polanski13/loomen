@@ -12,7 +12,7 @@ final class MetalGlassControlsTests: XCTestCase {
         let mid = v.value(at: 0.1), vel = v.velocity(at: 0.1)
         v.retarget(0, spring: .drop, at: 0.1)
         XCTAssertEqual(v.value(at: 0.1), mid, accuracy: 1e-12)
-        XCTAssertEqual(v.velocity(at: 0.1), vel, accuracy: 1e-9)
+        XCTAssertEqual(v.velocity(at: 0.1), vel, accuracy: placementAccuracy)
         var u = MetalGlassSpringValue(1)
         u.retarget(0, spring: .flexPress, at: 0)
         XCTAssertLessThan((0..<200).map { u.value(at: Double($0) / 400) }.min() ?? 0, 0)
@@ -150,11 +150,11 @@ final class MetalGlassControlsTests: XCTestCase {
             let grid = try XCTUnwrap(MetalGlassSegmentedLens.FrameGrid(targets: all.enumerated().filter { !lost.contains($0.offset) }.map(\.element)))
             return grid.deliveredTarget(after: all[4] + 0.0006, frames: 2)
         }
-        XCTAssertEqual(try start(without: []), all[7], accuracy: 1e-9)
-        XCTAssertEqual(try start(without: [6]), all[8], accuracy: 1e-9)
-        XCTAssertEqual(try start(without: [6, 7]), all[9], accuracy: 1e-9)
-        XCTAssertEqual(try start(without: [9]), all[7], accuracy: 1e-9)
-        XCTAssertEqual(try start(without: [5]), all[7], accuracy: 1e-9)
+        XCTAssertEqual(try start(without: []), all[7], accuracy: placementAccuracy)
+        XCTAssertEqual(try start(without: [6]), all[8], accuracy: placementAccuracy)
+        XCTAssertEqual(try start(without: [6, 7]), all[9], accuracy: placementAccuracy)
+        XCTAssertEqual(try start(without: [9]), all[7], accuracy: placementAccuracy)
+        XCTAssertEqual(try start(without: [5]), all[7], accuracy: placementAccuracy)
     }
 
     func testDragStretchScalesThePressedSlotByOneAmount() {
@@ -170,7 +170,7 @@ final class MetalGlassControlsTests: XCTestCase {
                 m.mouseDragged(x: x + Double(i) * 2, time: t)
                 let st = m.state(at: t + 0.002)
                 let dx = Double(st.lensScale.width - 1) * Double(slot.width), dy = Double(1 - st.lensScale.height) * height
-                XCTAssertEqual(dx, dy, accuracy: 1e-9)
+                XCTAssertEqual(dx, dy, accuracy: placementAccuracy)
                 widest = max(widest, dx)
                 let right = Double(st.rect.minX) + Double(slot.maxX - rest.minX) * Double(st.lensScale.width)
                 XCTAssertEqual(right, Double(slot.maxX) + Double(i) * 2, accuracy: 0.3)
@@ -206,7 +206,7 @@ final class MetalGlassControlsTests: XCTestCase {
     func testTintRuleMatchesTheClosedForm() {
         let m = MetalGlassTintRule.matrix(color: [1, 0.219608, 0.235294, 1], dark: false, clear: false)
         XCTAssertEqual(m[18], 1)
-        XCTAssertEqual(m[0] / m[1], 0.2126 / 0.7152, accuracy: 1e-9)
+        XCTAssertEqual(m[0] / m[1], 0.2126 / 0.7152, accuracy: placementAccuracy)
         let gray = MetalGlassTintRule.matrix(color: [0.5, 0.5, 0.5, 1], dark: false, clear: false)
         XCTAssertEqual(gray[1], 0)
         XCTAssertEqual(gray[0], gray[6])

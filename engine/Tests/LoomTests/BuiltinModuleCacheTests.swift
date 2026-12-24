@@ -1,4 +1,6 @@
+#if canImport(Dispatch)
 import Dispatch
+#endif
 import XCTest
 import LoomCompiler
 import LoomCore

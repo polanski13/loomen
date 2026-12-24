@@ -1,6 +1,5 @@
 import CLoomHost
 import Foundation
-import LoomCompiler
 import LoomCore
 
 final class Images {
@@ -22,7 +21,7 @@ final class Images {
         }
     }
 
-    struct Icon: Decodable {
+    struct Icon {
         var file: String
         var tint: String?
         var plate: String?
@@ -31,27 +30,58 @@ final class Images {
         var zoom: Double?
 
         var base: Plate? { plate.flatMap(Plate.init) }
+
+        init(file: String, tint: String? = nil, plate: String? = nil, flip: Bool? = nil, mirror: Bool? = nil, zoom: Double? = nil) {
+            (self.file, self.tint, self.plate, self.flip, self.mirror, self.zoom) = (file, tint, plate, flip, mirror, zoom)
+        }
+
+        init?(_ line: ArraySlice<UInt8>) {
+            let parts = Table.parts(line, 9)
+            guard parts.count == 6 else { return nil }
+            let flags = parts[3...4].map { $0.first.map { $0 == 49 } }
+            self.init(file: Table.text(parts[0]), tint: Table.filled(parts[1]), plate: Table.filled(parts[2]), flip: flags[0], mirror: flags[1],
+                      zoom: Table.filled(parts[5]).flatMap(Double.init))
+        }
     }
 
     private let folder: URL?
-    private let icons: [String: Icon]
+    private let icons: Index<Icon>
     private let mediaFolder: URL?
-    private let media: [String: String]
+    private let media: Index<String>
     private var arts: [String: Art?] = [:]
     private var handles: [String: UInt32] = [:]
     private var paths: [String: LoomVector?] = [:]
     let bitmapScale = 2.0
 
+    private static var icons = Shelf<Index<Icon>>()
+    private static var media = Shelf<Index<String>>()
+
     init(icons folder: URL?, media: URL?) throws {
         self.folder = folder
         let index = folder?.appendingPathComponent("icons.json")
         if let index, FileManager.default.fileExists(atPath: index.path) {
-            icons = try JSONDecoder().decode([String: Icon].self, from: Data(contentsOf: index))
+            icons = try Self.icons.take(index) {
+                #if LOOM_PLAYER
+                if let table = try Table(beside: index) { return Index(table) { Icon($0) } }
+                #endif
+                return Index(try Value.file(index).mapValues { entry in
+                    let entry = entry.fields ?? [:]
+                    return Icon(file: entry["file"]?.asString ?? "", tint: entry["tint"]?.asString, plate: entry["plate"]?.asString, flip: entry["flip"]?.asFlag,
+                                mirror: entry["mirror"]?.asFlag, zoom: entry["zoom"]?.asDouble)
+                })
+            }
         } else {
-            icons = [:]
+            icons = Index()
         }
         mediaFolder = media?.deletingLastPathComponent()
-        self.media = try media.map { try JSONDecoder().decode([String: String].self, from: Data(contentsOf: $0)) } ?? [:]
+        self.media = try media.map { file in
+            try Self.media.take(file) {
+                #if LOOM_PLAYER
+                if let table = try Table(beside: file) { return Index(table, Table.text) }
+                #endif
+                return Index(try Value.file(file).compactMapValues(\.asString))
+            }
+        } ?? Index()
     }
 
     private func open(_ url: URL) -> UInt32 {
@@ -71,15 +101,16 @@ final class Images {
 
     private func load(_ name: String) -> Art? {
         if let file = lookup(name) { return .bitmap(open(file), scale: 1) }
+        if let mark = name.firstIndex(of: "|"), !name[..<mark].contains(":") { return art(String(name[name.index(after: mark)...])) }
         guard let folder else { return nil }
-        let entry = icons[name] ?? Self.named(name)
+        let entry = icons[name] ?? icons.family(name) ?? Self.named(name)
         let file = folder.appendingPathComponent(entry.file).standardizedFileURL
         guard file.path.hasPrefix(folder.standardizedFileURL.path + "/"), FileManager.default.fileExists(atPath: file.path) else { return nil }
         guard file.pathExtension == "svg" else { return .bitmap(open(file), scale: bitmapScale) }
         do {
-            return .vector(try LoomSVG.compile(String(contentsOf: file, encoding: .utf8)).vector, entry)
+            return .vector(try Compiled.vector(file), entry)
         } catch {
-            Log.warn("\(file.lastPathComponent): \(error)")
+            Log.warn("\(file.lastPathComponent): \(text(error))")
             return nil
         }
     }
@@ -95,7 +126,10 @@ final class Images {
 
     private func lookup(_ name: String) -> URL? {
         guard let mediaFolder, !name.isEmpty else { return nil }
-        let file = media[name] ?? media.filter { $0.key.hasSuffix("*") && name.hasPrefix($0.key.dropLast()) }.max { $0.key.count < $1.key.count }?.value
+        if name.hasPrefix("lottie:") {
+            return media["lottie:" + (name.split(separator: ":").dropFirst().first ?? "")].map { mediaFolder.appendingPathComponent($0) }
+        }
+        let file = media[name] ?? media.family(name)
         return file.map { mediaFolder.appendingPathComponent($0) }
     }
 
@@ -116,8 +150,7 @@ final class Images {
 
     func path(_ data: String) -> LoomVector? {
         if let known = paths[data] { return known }
-        let clean = data.filter { $0 != "\"" && $0 != "<" && $0 != "&" }
-        let made = try? LoomSVG.compile("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\" viewBox=\"0 0 100 100\"><path d=\"\(clean)\"/></svg>").vector
+        let made = Compiled.path(data)
         if paths.count > 512 { paths.removeAll() }
         paths[data] = .some(made)
         return made

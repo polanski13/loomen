@@ -4,6 +4,7 @@ public final class LoomLayoutSession {
     public let runtime: LoomRuntime
     public let engine: LayoutEngine
     public var keptElements: [Element] = []
+    public var updated: ((UpdateResult) -> Void)?
     public private(set) var rowGeneration = 0
     private let visibleRowsOnly: Bool
     private var layoutScale: CGFloat?
@@ -60,8 +61,13 @@ public final class LoomLayoutSession {
     }
 
     private func update() {
-        _ = runtime.flush()
-        if visibleRowsOnly, realizeRevealedRows() { _ = runtime.flush() }
+        flush()
+        if visibleRowsOnly, realizeRevealedRows() { flush() }
+    }
+
+    private func flush() {
+        let result = runtime.flush()
+        updated?(result)
     }
 
     private func realizeRevealedRows() -> Bool {

@@ -26,7 +26,7 @@ public enum LoomTableRow {
     public static let hostedShape = LoomShape.of(sorted: ["h", "k"])
     public static let revisionShape = LoomShape.of(sorted: ["h", "ins", "k", "r", "upd"])
     public static let spacerShape = LoomShape.of(sorted: ["h", "k", "spacer"])
-    private static let keyUnit = 1 << 32
+    private static let keyUnit: Int64 = 1 << 32
 
     public static func hosted(height: CGFloat, key: Int) -> Value {
         .record(LoomRecord(shape: hostedShape, values: [.double(height), .int(key)]))
@@ -41,10 +41,10 @@ public enum LoomTableRow {
     }
 
     public static func compact(height: CGFloat, key: Int, revision: Int) -> Value {
-        guard key > 0, key < keyUnit, let points = Int(exactly: height), points > 0, points < (1 << 21) else {
+        guard key > 0, Int64(key) < keyUnit, let points = Int(exactly: height), points > 0, points < (1 << 21) else {
             return row(height: height, key: key, revision: revision)
         }
-        return .int(points * keyUnit + key)
+        return LoomWholeNumbers.value(Int64(points) * keyUnit + Int64(key))
     }
 
     public static func hostedHeight(_ item: Value) -> CGFloat? {
@@ -53,7 +53,7 @@ public enum LoomTableRow {
     }
 
     public static func height(_ item: Value) -> CGFloat? {
-        if case let .int(packed) = item, packed >= keyUnit {
+        if let packed = LoomWholeNumbers.packed(item), packed >= keyUnit {
             return CGFloat(packed / keyUnit)
         }
         guard case let .record(record) = item, record.shape === revisionShape || record.shape === spacerShape else { return nil }
@@ -62,7 +62,7 @@ public enum LoomTableRow {
 
     public static func identity(_ item: Value) -> (height: CGFloat, key: Int, revision: Int)? {
         guard let height = height(item) else { return nil }
-        if case let .int(packed) = item { return (height, packed % keyUnit, 0) }
+        if let packed = LoomWholeNumbers.packed(item) { return Int(exactly: packed % keyUnit).map { (height, $0, 0) } }
         guard case let .record(record) = item, record.shape === revisionShape,
               case let .int(key) = record.values[2], case let .int(revision) = record.values[3] else { return nil }
         return (height, key, revision)

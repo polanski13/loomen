@@ -939,7 +939,7 @@ struct Parser {
         switch form {
         case let .number(v, isInt):
             next()
-            return .literal(isInt && v < 9e15 ? .int(Int(v)) : .double(v))
+            return .literal(isInt && v < min(9e15, LoomWholeNumbers.limit) ? .int(Int(v)) : .double(v))
         case let .string(s): return try stringLiteral(s, l)
         case .qualifiedCall: return try qualifiedCallExpression(l)
         case let .lambda(name): return try singleParameterLambda(name, l)

@@ -3,7 +3,7 @@ import LoomGeometry
 import XCTest
 
 final class ProjectedBoundsTests: XCTestCase {
-    private let tolerance: CGFloat = 1e-9
+    private let tolerance: CGFloat = placementAccuracy
     private let rect = CGRect(x: 10, y: 20, width: 30, height: 40)
 
     func testRotation() {

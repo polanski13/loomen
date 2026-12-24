@@ -6,6 +6,15 @@ public extension LoomRuntimeDelegate {
 
 public enum LoomTimerKind: UInt8 {
     case after, every, debounce, throttle
+
+    var name: String {
+        switch self {
+        case .after: "after"
+        case .every: "every"
+        case .debounce: "debounce"
+        case .throttle: "throttle"
+        }
+    }
 }
 
 public enum LoomTimerTarget: Hashable {

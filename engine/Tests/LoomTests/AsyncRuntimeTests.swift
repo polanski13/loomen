@@ -33,7 +33,7 @@ final class AsyncRuntimeTests: XCTestCase {
     private func spin(_ seconds: TimeInterval = 0.05, until condition: () -> Bool = { false }) {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition() && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.005))
+            runMainLoop(until: Date().addingTimeInterval(0.005))
         }
     }
 

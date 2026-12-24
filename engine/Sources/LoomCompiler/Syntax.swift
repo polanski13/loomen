@@ -326,7 +326,7 @@ struct Lexer {
 
     private mutating func shortInteger() -> Double? {
         var end = i
-        var value = 0
+        var value: Int64 = 0
         while end < chars.codes.count {
             let byte = chars.codes[end]
             guard Self.isDigit(byte) else {
@@ -334,7 +334,7 @@ struct Lexer {
                 break
             }
             guard end - i < 15 else { return nil }
-            value = value * 10 + Int(byte - UInt8(ascii: "0"))
+            value = value * 10 + Int64(byte - UInt8(ascii: "0"))
             end += 1
         }
         guard end > i else { return nil }

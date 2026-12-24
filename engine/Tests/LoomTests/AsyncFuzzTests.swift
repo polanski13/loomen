@@ -228,7 +228,7 @@ final class AsyncFuzzTests: XCTestCase {
             XCTAssertTrue(rt.handle("run"))
             let deadline = Date().addingTimeInterval(2.0)
             while rt.value(of: "finished") != .bool(true) && Date() < deadline {
-                RunLoop.main.run(until: Date().addingTimeInterval(0.002))
+                runMainLoop(until: Date().addingTimeInterval(0.002))
             }
             XCTAssertEqual(rt.value(of: "finished"), .bool(true), "Timed out on seed \(seed)")
             XCTAssertEqual(rt.pendingAwaitCount, 0, "Pending awaits left on seed \(seed)")

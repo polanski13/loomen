@@ -33,9 +33,22 @@ final class TextReplacingTests: XCTestCase {
         }
     }
 
+    #if canImport(Darwin) || os(WASI)
+    func testReplacingGivesTheSameTextOnTheMacAndInTheBrowser() {
+        let cases = [
+            ("a\r\n\n\n\nb", "\n\n\n", "a\rX\nb"), ("a\r\n\n\nb", "\n\n\n", "a\rXb"),
+            ("👨\u{200D}👩\u{200D}👧 👨", "👨", "X\u{200D}👩\u{200D}👧 X"), ("🇺🇸🇺🇸", "🇸🇺", "🇺X🇸"), ("e\u{301}e", "e", "e\u{301}X"),
+        ]
+        for (text, target, expected) in cases {
+            let result = libs.callPure("text.replacing", [.string(text), .string(target), .string("X")])
+            XCTAssertEqual(Array(result.text.utf8), Array(expected.utf8), "\(text.debugDescription) \(target.debugDescription) \(result)")
+        }
+    }
+    #endif
+
     func testFindMatchesFoundationRangeOf() {
         for (text, target, _) in Self.corpus {
-            #if os(Linux) || os(Windows)
+            #if os(Linux) || os(Windows) || os(WASI)
             let start = text.indices.first { text[$0...].hasPrefix(target) }
             let expected: Value = target.isEmpty ? .null : start.map { .int($0.utf16Offset(in: text)) } ?? .null
             #else

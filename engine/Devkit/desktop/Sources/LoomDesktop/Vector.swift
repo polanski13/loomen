@@ -95,9 +95,9 @@ extension Canvas {
 
     private func cutout(_ c: VectorContent, _ clip: VectorClip, _ n: VectorNode, _ index: Int, _ current: Ink, _ tint: Ink?) -> Bool {
         guard clip.userSpace, let area = clipBox(c, clip) else { return false }
-        let outlines = (Int(clip.start)..<Int(clip.end)).filter { c.clipNodes.indices.contains($0) && !c.clipNodes[$0].group }
-        guard outlines.count == 1, let outline = outlines.first.map({ c.clipNodes[$0] }), outline.verbCount > 5 else { return false }
-        var path = Affine(), opacity = 1.0, painted: VectorNode?
+        let outlines = (Int(clip.start)..<Int(clip.end)).filter { c.clipNodes.indices.contains($0) && !c.clipNodes[$0].group }.map { c.clipNodes[$0] }
+        guard let first = outlines.first, outlines.count > 1 || first.verbCount > 5 else { return false }
+        var opacity = 1.0, painted: VectorNode?
         var stack: [(end: Int, at: Affine)] = []
         for i in index..<(n.group ? Int(n.end) : index + 1) {
             let node = c.nodes[i]
@@ -110,16 +110,16 @@ extension Canvas {
             }
             guard painted == nil, node.stroke.isNone, !node.fill.isNone, let box = c.box(node), at.bounds(box).insetBy(dx: -1, dy: -1).contains(area) else { return false }
             painted = node
-            path = at
         }
         guard var painted else { return false }
         if case .gradient = painted.fill, tint == nil { return false }
-        (painted.verbStart, painted.verbCount, painted.pointStart, painted.evenOdd) = (outline.verbStart, outline.verbCount, outline.pointStart, outline.evenOdd)
-        path = c.affine(outline.transform).then(c.affine(clip.transform)).then(t)
-        var inner = self
-        inner.t = path
-        inner.alpha *= opacity
-        inner.shape(c, painted, current, tint)
+        for outline in outlines {
+            (painted.verbStart, painted.verbCount, painted.pointStart, painted.evenOdd) = (outline.verbStart, outline.verbCount, outline.pointStart, outline.evenOdd)
+            var inner = self
+            inner.t = c.affine(outline.transform).then(c.affine(clip.transform)).then(t)
+            inner.alpha *= opacity
+            inner.shape(c, painted, current, tint)
+        }
         return true
     }
 
@@ -170,7 +170,7 @@ extension Canvas {
         }
         if !n.stroke.isNone, n.strokeWidth > 0 {
             loom_path_begin()
-            trace(c, n)
+            outline(c, n)
             if n.dashCount > 0 {
                 for i in Int(n.dashStart)..<Int(n.dashStart + n.dashCount) { loom_path_dash(Float(Double(c.dashes[i]) * t.magnitude)) }
             }

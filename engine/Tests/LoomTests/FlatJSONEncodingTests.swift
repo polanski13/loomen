@@ -21,7 +21,7 @@ final class FlatJSONEncodingTests: XCTestCase {
     }
 
     func testFlatScalarEncodingMatchesFoundationBytesAtNativeIntBounds() throws {
-        var numbers = [Int.min, Int.max, 9_007_199_254_740_993, -1, 0]
+        var numbers = [Int.min, Int.max, Int(clamping: 9_007_199_254_740_993 as Int64), -1, 0]
         var power = 10
         while true {
             numbers.append(contentsOf: [power - 1, power, power + 1, 1 - power, -power, -power - 1])
@@ -36,14 +36,15 @@ final class FlatJSONEncodingTests: XCTestCase {
     }
 
     func testFlatScalarEncodingPreservesNodeAndByteLimits() throws {
+        try XCTSkipUnless(hasExactWideIntegers, "the byte count relies on 16-digit integers")
         let maximumNodes = [Value](repeating: .int(0), count: 8_191)
         XCTAssertEqual(try export(maximumNodes)?.asString?.utf8.count, 16_383)
         XCTAssertEqual(try export(maximumNodes + [.null]), .null)
 
-        var maximumBytes = [Value](repeating: .int(999_999_999_999_999), count: 4_000)
-        for index in 0..<1_535 { maximumBytes[index] = .int(9_999_999_999_999_999) }
+        var maximumBytes = [Value](repeating: wide(999_999_999_999_999), count: 4_000)
+        for index in 0..<1_535 { maximumBytes[index] = wide(9_999_999_999_999_999) }
         XCTAssertEqual(try export(maximumBytes)?.asString?.utf8.count, 65_536)
-        maximumBytes[1_535] = .int(9_999_999_999_999_999)
+        maximumBytes[1_535] = wide(9_999_999_999_999_999)
         XCTAssertEqual(try export(maximumBytes), .null)
     }
 

@@ -52,7 +52,7 @@ public struct LoomGlassWaveSpec: Equatable {
 
     public var overflow: CGFloat {
         let motions = LoomGlassWaveMotion.all.suffix(crests)
-        let randomness = motions.map(\.maxRandomness).max() ?? 0, offset = motions.map(\.maxOffset).max() ?? 0
+        let randomness = motions.map { $0.maxRandomness }.max() ?? 0, offset = motions.map { $0.maxOffset }.max() ?? 0
         let deepest = amplitude * randomness * 0.25 * 1.3 + travel * offset
         return ceil(deepest + CGFloat(Self.shadowDrop + 3 * Self.shadowBlur + Self.rimWidth * 0.5))
     }

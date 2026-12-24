@@ -27,6 +27,7 @@ struct Mark {
 
 final class TextBlock {
     fileprivate(set) var id: UInt32 = 0
+    let key: Typesetter.Key
     let lines: Int
     let size: CGSize
     let truncated: Bool
@@ -38,6 +39,7 @@ final class TextBlock {
     var stamp = 0
 
     fileprivate init(_ key: Typesetter.Key) {
+        self.key = key
         loom_text_begin()
         for span in key.spans {
             if let width = span.attachment {
@@ -75,6 +77,12 @@ final class TextBlock {
     }
 
     deinit { loom_text_free(id) }
+
+    func serves(_ other: Typesetter.Key) -> Bool {
+        let width = other.width
+        guard key.width == width || Double(size.width) <= width && (width <= key.width && (lines <= 1 || !truncated || key.truncation == 0 && key.indent == 0) || lines <= 1 && !truncated) else { return false }
+        return key.limit == other.limit && key.truncation == other.truncation && key.indent == other.indent && key.lineHeight == other.lineHeight && key.spans == other.spans
+    }
 
     func x(_ line: Int, _ byte: Int) -> Double { Double(loom_text_x(id, UInt32(line), UInt32(byte))) }
     func byte(_ line: Int, _ x: Double) -> Int { Int(loom_text_byte(id, UInt32(line), Float(x))) }
@@ -118,7 +126,8 @@ final class Typesetter: TextMeasurer, LoomSpanTextLayout {
         var lineHeight: Double?
     }
 
-    var palette: Palette
+    var palette: Palette { didSet { epoch += 1 } }
+    private(set) var epoch = 0
     let images: Images
     private var blocks: [Key: TextBlock] = [:]
     private var frame = 0
@@ -127,6 +136,8 @@ final class Typesetter: TextMeasurer, LoomSpanTextLayout {
         self.palette = palette
         self.images = images
     }
+
+    func renew() { epoch += 1 }
 
     func sweep() {
         frame += 1
@@ -213,9 +224,11 @@ final class Typesetter: TextMeasurer, LoomSpanTextLayout {
 
     func block(_ e: Element, content: Content, width: CGFloat) -> TextBlock {
         let s = e.style
-        let truncation = UInt32(min(3, s.truncation))
-        return block(Key(spans: content.spans, width: width.isFinite ? Double(width) : .infinity, limit: s.lineLimit, truncation: truncation,
-                         indent: Double(s.firstLineIndent), lineHeight: content.lineHeight))
+        let key = Key(spans: content.spans, width: width.isFinite ? Double(width) : .infinity, limit: s.lineLimit, truncation: UInt32(min(3, s.truncation)),
+                      indent: Double(s.firstLineIndent), lineHeight: content.lineHeight)
+        guard let made = e.textLayout as? TextBlock, made.serves(key) else { return block(key) }
+        made.stamp = frame
+        return made
     }
 
     func block(_ e: Element, width: CGFloat) -> TextBlock { block(e, content: content(e), width: width) }
@@ -250,7 +263,10 @@ final class Typesetter: TextMeasurer, LoomSpanTextLayout {
 
     func imageSize(_ element: Element) -> CGSize {
         let s = element.style
-        if s.width == nil, s.height == nil, !s.image.isEmpty, let size = images.size(s.image) { return size }
+        if s.width == nil, s.height == nil, !s.image.isEmpty, let size = images.size(s.image) {
+            guard !s.checkmark.isEmpty, let mark = images.size(s.checkmark) else { return size }
+            return CGSize(width: max(size.width, mark.width), height: max(size.height, mark.height))
+        }
         let side = CGFloat(palette.face(element.effectiveFont).size)
         let w = s.width.flatMap { $0.isFinite ? $0 : nil }, h = s.height.flatMap { $0.isFinite ? $0 : nil }
         return CGSize(width: w ?? h ?? side + 4, height: h ?? w ?? side + 4)
@@ -260,13 +276,13 @@ final class Typesetter: TextMeasurer, LoomSpanTextLayout {
         let s = element.style
         switch element.kind {
         case .segments:
-            let titles = SegmentOption.read(s.steps)
-            let height: CGFloat = s.compact ? 30 : 40
-            let face = palette.face(element.effectiveFont)
-            let needed = titles.reduce(6.0) { $0 + Double(line($1.title, face, Ink(0, 0, 0)).size.width) + 32 }
-            let standard = Double(max(1, titles.count)) * 68 + 6
+            let items = segmentItems(element), height = s.compact ? Segments.compactHeight : Segments.height
+            let needed = items.reduce(Double(Segments.lens * 2), +), standard = Double(max(1, items.count)) * 68 + 6
             guard needed > standard || s.fit else { return nil }
             return CGSize(width: maxWidth.isFinite ? min(CGFloat(needed), maxWidth) : CGFloat(needed), height: height)
+        case .tokenField:
+            let width = maxWidth.isFinite ? maxWidth : 200
+            return CGSize(width: width, height: Tokens(element, self, width: width).height)
         case .textField where s.lineLimit != 1 && s.lineLimit != 0:
             let field = Field.block(element, self, width: (maxWidth.isFinite ? maxWidth : 200) - Field.inset(element) - 8)
             let height = Double(min(field.lines, max(1, s.lineLimit))) * field.height

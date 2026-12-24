@@ -5,6 +5,7 @@ import XCTest
 
 final class StackShrinkOrderTests: XCTestCase {
     func testRandomizedStacksMatchTheQuadraticShrinkPass() throws {
+        try XCTSkipUnless(CGFloat.ulpOfOne < 1e-12, "the digest covers every bit of a 64-bit frame")
         XCTAssertEqual(String(try ShrinkOrderFixture.combined(seeds: 0..<100), radix: 16), "59473b992b6b2267")
     }
 

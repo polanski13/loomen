@@ -116,8 +116,10 @@ if portableOnly {
     let linuxTargets: Set<String> = []
     #endif
     let portableTargets = linuxTargets.union(["LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomAudioPayload", "LoomAudioPayloadTests", "LoomModelPayload", "LoomGLTF", "LoomTiledImport", "LoomCore", "LoomCompiler", "LoomBenchScenes"])
+    let threadedTests = ProcessInfo.processInfo.environment["LOOM_WEB"] == nil ? [] : ["CommandOutputFileTests.swift", "ListMergeThreadStressTests.swift"]
     package.targets = package.targets.filter { portableTargets.contains($0.name) }
-    package.targets.append(.testTarget(name: "LoomTests", dependencies: ["LoomCoreAnimation", "LoomCore", "LoomCompiler", "LoomGeometry", "LoomGame", "LoomModelPayload", "LoomPortableSIMD", "LoomSIMD"]))
+    package.targets.append(.testTarget(name: "LoomTests", dependencies: ["LoomCoreAnimation", "LoomCore", "LoomCompiler", "LoomGeometry", "LoomGame", "LoomModelPayload", "LoomPortableSIMD", "LoomSIMD"],
+                                       exclude: threadedTests))
     package.products = package.products.filter { portableTargets.contains($0.name) }
     #if os(Linux)
     package.targets.first { $0.name == "LoomAssetCore" }?.dependencies.append("LoomZlib")
@@ -125,4 +127,17 @@ if portableOnly {
     package.targets.append(.testTarget(name: "LoomAssetTests", dependencies: ["LoomAssetCore", "LoomAssetClient", "LoomAssetWire"],
                                        exclude: ["AssetPagingTests.swift", "AssetServiceTests.swift", "CMSSignerRecordTests.swift"]))
     #endif
+}
+
+if ProcessInfo.processInfo.environment["LOOM_PLAYER"] != nil {
+    let small = ["-Osize", "-Xfrontend", "-disable-reflection-metadata", "-Xfrontend", "-disable-implicit-string-processing-module-import"]
+    let parts: Set<String> = ["LoomPortableSIMD", "LoomSIMD", "LoomGeometry", "LoomCoreAnimation", "LoomGame", "LoomWireBytes", "LoomCore"]
+    package.targets = package.targets.filter { parts.contains($0.name) }
+    for target in package.targets {
+        target.dependencies.append("LoomFoundation")
+        target.swiftSettings = [.define("LOOM_PLAYER"), .unsafeFlags(["-module-alias", "Foundation=LoomFoundation"] + small)]
+    }
+    package.targets.first { $0.name == "LoomCore" }?.exclude = ["InspectionSymbols.swift", "ScreenHeader.swift"]
+    package.targets.append(.target(name: "LoomFoundation", swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("Extern"), .unsafeFlags(small)]))
+    package.products = ["LoomCore", "LoomFoundation"].map { .library(name: $0, targets: [$0]) }
 }

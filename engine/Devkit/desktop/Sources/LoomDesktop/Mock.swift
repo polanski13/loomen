@@ -1,3 +1,4 @@
+import CLoomHost
 import Foundation
 import LoomCore
 
@@ -6,6 +7,7 @@ struct Scenario {
     var update: [String: Value] = [:]
     var libraries: [String: Value] = [:]
     var strings: [String: Value] = [:]
+    var calls: [(name: String, arguments: [Value])] = []
     var theme: String?
     var rightToLeft = false
     var width: Double?
@@ -16,9 +18,7 @@ struct Scenario {
             if let name { throw Failure("no mock file for scenario \(name)") }
             return
         }
-        guard var fields = LoomJSON.decodeUTF8(try Data(contentsOf: file), maxBytes: 64 << 20, maxNodes: 2_000_000, maxDepth: 48)?.fields else {
-            throw Failure("\(file.path): expected a JSON object")
-        }
+        var fields = try Value.file(file)
         let variants = fields.removeValue(forKey: "scenarios")?.fields ?? [:]
         apply(fields)
         guard let name else { return }
@@ -37,6 +37,12 @@ struct Scenario {
         update.merge(fields["update"]?.fields ?? [:], uniquingKeysWith: merge)
         libraries.merge(fields["libraries"]?.fields ?? [:]) { $1 }
         strings.merge(fields["strings"]?.fields ?? [:]) { $1 }
+        if let actions = fields["actions"]?.asList {
+            calls = actions.compactMap { action in
+                guard let call = action.fields?["handle"]?.fields, let name = call["name"]?.asString else { return nil }
+                return (name, call["args"]?.asList ?? [])
+            }
+        }
         theme = fields["theme"]?.asString ?? theme
         if let direction = fields["direction"]?.asString { rightToLeft = direction == "rtl" }
         width = fields["width"]?.asDouble ?? width
@@ -45,9 +51,50 @@ struct Scenario {
 }
 
 extension Value {
+    var json: String {
+        switch self {
+        case .null: return "null"
+        case let .bool(on): return on ? "true" : "false"
+        case let .int(number): return String(number)
+        case let .double(number): return number.isFinite ? "\(number)" : "null"
+        case let .list(items): return "[" + items.map(\.json).joined(separator: ",") + "]"
+        case .record: return "{" + (fields ?? [:]).sorted { $0.key < $1.key }.map { Self.quoted($0.key) + ":" + $0.value.json }.joined(separator: ",") + "}"
+        default: return Self.quoted(text)
+        }
+    }
+
+    private static func quoted(_ text: String) -> String {
+        let hex = Array("0123456789abcdef".unicodeScalars)
+        var line = "\"".unicodeScalars
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\"", "\\": line.append(contentsOf: ["\\", scalar])
+            case _ where scalar.value < 32: line.append(contentsOf: ["\\", "u", "0", "0", hex[Int(scalar.value >> 4)], hex[Int(scalar.value & 15)]])
+            default: line.append(scalar)
+            }
+        }
+        line.append("\"")
+        return String(line)
+    }
+
     var fields: [String: Value]? {
         guard case let .record(record) = self else { return nil }
         return Dictionary(uniqueKeysWithValues: record.map { ($0.key, $0.value) })
+    }
+
+    var asFlag: Bool? {
+        if case let .bool(flag) = self { return flag }
+        return nil
+    }
+
+    static func json(_ file: URL) throws -> Value {
+        guard let value = LoomJSON.decodeUTF8(try Data(contentsOf: file), maxBytes: 64 << 20, maxNodes: 2_000_000, maxDepth: 48) else { throw Failure("\(file.path): bad JSON") }
+        return value
+    }
+
+    static func file(_ file: URL) throws -> [String: Value] {
+        guard let fields = try json(file).fields else { throw Failure("\(file.path): expected a JSON object") }
+        return fields
     }
 
     static func record(_ fields: [String: Value]) -> Value { .record(LoomRecord(fields)) }
@@ -83,6 +130,7 @@ final class Clock {
         order += 1
         let entry = Entry(now + max(0, delay), order, work)
         entries.append(entry)
+        loom_host_wake(max(0, delay))
         return { [weak entry] in entry?.work = nil }
     }
 
@@ -138,13 +186,40 @@ final class Mock: ScreenLibraries {
         }
     }
 
-    private let scripts: [String: Value]
+    var performed: ((String, [Value]) -> Void)?
+    struct Question {
+        let name: String
+        let id: Int
+        let args: [Value]
+        let replies: Bool
+    }
+
+    var waiting: ((Question) -> Void)?
+    private var held: [String: [(id: Int, finish: (Value) -> Void)]] = [:]
+    private var asked = 0
+    private var scripts: [String: Value]
     private let clock: Clock
     private var cursors: [String: Int] = [:]
 
     init(_ scripts: [String: Value], clock: Clock) {
         self.scripts = scripts
         self.clock = clock
+    }
+
+    func teach(_ name: String, _ answers: Value) { scripts[name] = answers }
+
+    func answer(_ name: String, _ value: Value, to id: Int? = nil) -> Bool {
+        guard let at = held[name]?.firstIndex(where: { id == nil || $0.id == id }), let question = held[name]?.remove(at: at) else { return false }
+        question.finish(value)
+        return true
+    }
+
+    private func hold(_ name: String, _ arguments: [Value], replies: Bool, _ finish: @escaping (Value) -> Void) -> Int? {
+        guard waiting != nil, scripts[name]?.fields?["held"] == .bool(true) else { return nil }
+        asked += 1
+        held[name, default: []].append((asked, finish))
+        waiting?(Question(name: name, id: asked, args: arguments, replies: replies))
+        return asked
     }
 
     private func respond(_ name: String, _ arguments: [Value]) -> Response? {
@@ -173,6 +248,10 @@ final class Mock: ScreenLibraries {
                     result.implement(name) { [weak self] in self?.respond(name, $0)?.value ?? .null }
                 case .action:
                     result.implementAction(name) { [weak self] arguments, call in
+                        self?.performed?(name, arguments)
+                        if self?.hold(name, arguments, replies: false, { value in
+                            if let list = value.asList { call.send(arguments.first?.text ?? "", list) }
+                        }) != nil { return }
                         guard let self, let response = self.respond(name, arguments) else { return }
                         for reply in response.replies {
                             guard let handler = reply["handler"]?.asString else { continue }
@@ -183,7 +262,9 @@ final class Mock: ScreenLibraries {
                     }
                 case .source:
                     result.implementSource(name) { [weak self] arguments, _, emit in
-                        guard let self, let response = self.respond(name, arguments) else { return {} }
+                        guard let self else { return {} }
+                        if let id = self.hold(name, arguments, replies: true, emit) { return { [weak self] in self?.held[name]?.removeAll { $0.id == id } } }
+                        guard let response = self.respond(name, arguments) else { return {} }
                         if let value = response.value { emit(value) }
                         let cancels = response.publications.compactMap { publication in
                             publication["value"].map { value in self.clock.schedule((publication["delayMs"]?.asDouble ?? 0) / 1000) { emit(value) } }
@@ -193,6 +274,8 @@ final class Mock: ScreenLibraries {
                 case .async:
                     result.implementAsync(name) { [weak self] arguments, call in
                         guard let self else { return }
+                        self.performed?(name, arguments)
+                        if self.hold(name, arguments, replies: true, { call.reply($0) }) != nil { return call.waiveTimeout() }
                         let response = self.respond(name, arguments)
                         self.clock.schedule(response?.delay ?? 0) {
                             if let failure = response?.failure { call.fail(failure) } else { call.reply(response?.value ?? .null) }

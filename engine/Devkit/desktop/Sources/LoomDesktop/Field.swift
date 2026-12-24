@@ -32,6 +32,7 @@ final class Field {
     var shift = 0.0
     var scroll = 0.0
     var since: Double
+    var chip: Int?
 
     init(_ element: Element, texts: FieldTexts = FieldTexts(), session: UInt32, since: Double) {
         self.element = element
@@ -79,7 +80,9 @@ final class Field {
         let text = texts.text(element)
         guard element.style.binding != nil || FieldTexts.key(element) != nil, text != synced else { return false }
         synced = text
-        return editor.reset(text: synced).anyChange
+        guard editor.reset(text: synced).anyChange else { return false }
+        edit.place(edit.length)
+        return true
     }
 
     func unsaved() -> String? {
@@ -102,6 +105,7 @@ struct FieldLayout {
     let top: Double
     let align: Align
     let overflow: Double
+    let hidden: Double
     private let spot: FieldSpot?
     private let edit: LoomTextEdit
     private let secure: Bool
@@ -110,13 +114,14 @@ struct FieldLayout {
 
     init(_ e: Element, _ type: Typesetter, field: Field?, texts: FieldTexts) {
         let inset = Field.inset(e), multiline = Field.multiline(e)
-        area = CGRect(x: inset, y: 0, width: max(0, e.frame.width - inset - (Field.bare(e) ? 2 : 8)), height: e.frame.height)
+        area = e.kind == .tokenField ? Tokens(e, type, width: e.frame.width).entry : CGRect(x: inset, y: 0, width: max(0, e.frame.width - inset - (Field.bare(e) ? 2 : 8)), height: e.frame.height)
         edit = field?.edit ?? LoomTextEdit(texts.text(e))
         block = Field.block(e, type, width: area.width, text: edit.text)
         overflow = multiline ? max(0, Double(block.size.height - area.height) + Field.margin * 2) : 0
-        top = multiline ? Field.margin - min(overflow, field?.scroll ?? 0) : Double(area.height - block.size.height) / 2
+        top = multiline ? Field.margin - min(overflow, field?.scroll ?? 0) : Double(area.minY) + Double(area.height - block.size.height) / 2
         spot = field?.spot
-        left = Double(inset) - (field?.shift ?? 0)
+        hidden = multiline || edit.text.isEmpty ? 0 : max(0, Double(block.size.width - area.width) + 2)
+        left = Double(area.minX) - min(hidden, field?.shift ?? 0)
         align = multiline ? e.style.textAlign : .start
         secure = e.style.secure
         wraps = multiline

@@ -676,14 +676,14 @@ public struct ModelPreviewPayload: Equatable {
             throw ModelPreviewPayloadError.malformed
         }
         let isV2 = version == ModelPreviewPayload.versionSkinned
-        let materialCount = Int(try reader.u32())
-        let textureCount = Int(try reader.u32())
-        let meshCount = Int(try reader.u32())
+        let materialCount = Int(clamping: try reader.u32())
+        let textureCount = Int(clamping: try reader.u32())
+        let meshCount = Int(clamping: try reader.u32())
         let jointCount: Int
         let clipCount: Int
         if isV2 {
-            jointCount = Int(try reader.u32())
-            clipCount = Int(try reader.u32())
+            jointCount = Int(clamping: try reader.u32())
+            clipCount = Int(clamping: try reader.u32())
             let reserved = try reader.u32()
             guard reserved == 0 else {
                 throw ModelPreviewPayloadError.malformed
@@ -731,8 +731,8 @@ public struct ModelPreviewPayload: Equatable {
         textures.reserveCapacity(textureCount)
         var textureBytes = 0
         for _ in 0 ..< textureCount {
-            let width = Int(try reader.u32())
-            let height = Int(try reader.u32())
+            let width = Int(clamping: try reader.u32())
+            let height = Int(clamping: try reader.u32())
             guard width >= 1, height >= 1, width <= limits.maxTextureDimension, height <= limits.maxTextureDimension else {
                 throw ModelPreviewPayloadError.limitExceeded
             }
@@ -755,8 +755,8 @@ public struct ModelPreviewPayload: Equatable {
         var triangles = 0
         let allowedMeshFlags: UInt32 = isV2 ? (normalsFlag | texcoordsFlag | skinFlag | meshNamedFlag | cardsFlag) : (normalsFlag | texcoordsFlag)
         for _ in 0 ..< meshCount {
-            let vertexCount = Int(try reader.u32())
-            let triangleCount = Int(try reader.u32())
+            let vertexCount = Int(clamping: try reader.u32())
+            let triangleCount = Int(clamping: try reader.u32())
             let flags = try reader.u32()
             let material = Int32(bitPattern: try reader.u32())
             guard vertexCount >= 1, triangleCount >= 1, flags & ~allowedMeshFlags == 0,
@@ -841,8 +841,8 @@ public struct ModelPreviewPayload: Equatable {
                     guard duration.isFinite, duration >= 0, duration <= limits.maxAnimationDuration else {
                         throw ModelPreviewPayloadError.malformed
                     }
-                    let trackCount = Int(try reader.u32())
-                    let eventCount = Int(try reader.u32())
+                    let trackCount = Int(clamping: try reader.u32())
+                    let eventCount = Int(clamping: try reader.u32())
                     guard trackCount <= jointCount, eventCount <= limits.maxEventsPerClip else {
                         throw ModelPreviewPayloadError.limitExceeded
                     }
@@ -853,7 +853,7 @@ public struct ModelPreviewPayload: Equatable {
                     tracks.reserveCapacity(trackCount)
                     for _ in 0 ..< trackCount {
                         let jointIndex = try reader.u32()
-                        let keyframeCount = Int(try reader.u32())
+                        let keyframeCount = Int(clamping: try reader.u32())
                         let flags = try reader.u32()
                         guard jointIndex < UInt32(jointCount), flags != 0, flags & ~allowedTrackFlags == 0 else {
                             throw ModelPreviewPayloadError.malformed
@@ -1007,7 +1007,7 @@ private struct ModelPreviewReader {
     }
 
     mutating func string(maxBytes: Int) throws -> String {
-        let count = Int(try u32())
+        let count = Int(clamping: try u32())
         guard count >= 1, count <= maxBytes else {
             throw count > maxBytes ? ModelPreviewPayloadError.limitExceeded : ModelPreviewPayloadError.malformed
         }

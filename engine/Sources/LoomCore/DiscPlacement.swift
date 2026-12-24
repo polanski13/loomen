@@ -148,7 +148,7 @@ struct LoomDiscPlacement {
         z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
         z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
         z ^= z >> 31
-        return Double(z >> 11) / Double(1 << 53)
+        return Double(z >> 11) / LoomWholeNumbers.unitFractions
     }
 
     func rectRoom(_ x: Double, _ y: Double) -> Double {

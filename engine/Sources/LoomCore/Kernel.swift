@@ -26,7 +26,7 @@ struct KS {
     static func double(_ d: Double) -> KS { KS(bits: d.bitPattern, tag: tDouble) }
 
     @inline(__always)
-    var i: Int { Int(Int64(bitPattern: bits)) }
+    var i: Int { Int(truncatingIfNeeded: Int64(bitPattern: bits)) }
 
     @inline(__always)
     var d: Double { Double(bitPattern: bits) }
@@ -78,7 +78,7 @@ struct KS {
     var asInt: Int? {
         switch tag {
         case KS.tInt: return i
-        case KS.tDouble: return d.isFinite && Swift.abs(d) < 9.2e18 ? Int(d) : nil
+        case KS.tDouble: return d.isFinite && Swift.abs(d) < LoomWholeNumbers.limit ? Int(d) : nil
         case KS.tBool: return bits != 0 ? 1 : 0
         default: return nil
         }
@@ -376,7 +376,7 @@ final class Kernel {
         var pc = 0
         func T(_ x: Int32) -> Bool { x >= 0 && Int(x) <= code.count && (Int(x) > pc || code[Int(x)].op == .lhead) }
         func OL(_ start: Int32, _ n: Int32) -> Bool {
-            guard start >= 0, n >= 0, Int(start) + Int(n) <= operands.count else { return false }
+            guard start >= 0, n >= 0, Int(n) <= operands.count - Int(start) else { return false }
             var j = Int(start)
             while j < Int(start) + Int(n) {
                 if !O(operands[j]) { return false }
@@ -1317,7 +1317,7 @@ final class Kernel {
 enum KMath {
     @inline(__always)
     static func toInt(_ d: Double) -> KS {
-        guard d.isFinite, Swift.abs(d) < 9.2e18 else { return .double(d) }
+        guard d.isFinite, Swift.abs(d) < LoomWholeNumbers.limit else { return .double(d) }
         return .int(Int(d))
     }
 
@@ -1326,7 +1326,7 @@ enum KMath {
         if case let .record(r) = x {
             let c = cache
             if UInt32(truncatingIfNeeded: c >> 32) == r.shape.id {
-                let i = Int(UInt32(truncatingIfNeeded: c))
+                let i = LoomWholeNumbers.index(UInt32(truncatingIfNeeded: c))
                 return i < r.values.count ? r.values[i] : .null
             }
         }
@@ -1338,7 +1338,7 @@ enum KMath {
         if case let .record(r) = x {
             let c = cache
             if UInt32(truncatingIfNeeded: c >> 32) == r.shape.id {
-                let i = Int(UInt32(truncatingIfNeeded: c))
+                let i = LoomWholeNumbers.index(UInt32(truncatingIfNeeded: c))
                 guard i < r.values.count else { return .null }
                 switch r.values[i] {
                 case let .double(y): return .double(y)

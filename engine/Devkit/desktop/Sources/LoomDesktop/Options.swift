@@ -1,9 +1,24 @@
 import Foundation
+import LoomCore
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
 
     init(_ description: String) { self.description = description }
+}
+
+func text(_ error: any Error) -> String {
+    #if LOOM_PLAYER
+    switch error {
+    case let error as Failure: return error.description
+    case let error as DecodeError: return error.description
+    case let error as LoomVectorTable.FormatError: return error.description
+    case let error as MissingFile: return error.description
+    default: return "unknown failure"
+    }
+    #else
+    return "\(error)"
+    #endif
 }
 
 struct Options {
@@ -13,7 +28,7 @@ struct Options {
 
     static let usage = """
     usage: LoomDesktop [screen.loom] [--mock file.json] [--prelude prelude.loom] [--scenario name] [--theme file.json[:name]]
-                       [--icons folder] [--strings file.strings] [--media file.json] [--size WxH] [--scale n] [--verbose]
+                       [--icons folder] [--strings file.strings] [--media file.json] [--background color] [--insets top,bottom] [--size WxH] [--scale n] [--verbose]
                        [--shot out.png] [--click x,y] [--menu x,y] [--hover x,y] [--scroll x,y,dx,dy] [--type text] [--key name]
                        [--preedit text[@start,end]] [--commit text] [--drag x,y,path[,path]] [--drop x,y,path[,path]]
                        [--select x,y,x,y,clicks] [--pinch x,y,scale] [--wait seconds]
@@ -38,9 +53,13 @@ struct Options {
     var report: URL?
     var frames = 240
     var background: String?
+    var insets: (top: Double, bottom: Double)?
     var title: String?
     let home: Bool
 
+    #if LOOM_PLAYER
+    private static func start() -> URL? { nil }
+    #else
     private static func start() -> URL? {
         guard var base = Bundle.main.executableURL?.resolvingSymlinksInPath().deletingLastPathComponent() else { return nil }
         while base.pathComponents.count > 1 {
@@ -50,13 +69,18 @@ struct Options {
         }
         return nil
     }
+    #endif
 
     static func defaults(_ file: URL) throws -> [String: Defaults] {
         guard FileManager.default.fileExists(atPath: file.path) else { return [:] }
-        return try JSONDecoder().decode([String: Defaults].self, from: Data(contentsOf: file))
+        return try Value.file(file).mapValues { entry in
+            let entry = entry.fields ?? [:]
+            return Defaults(title: entry["title"]?.asString, mock: entry["mock"]?.asString, scenario: entry["scenario"]?.asString, theme: entry["theme"]?.asString,
+                            background: entry["background"]?.asString, width: entry["width"]?.asDouble, height: entry["height"]?.asDouble)
+        }
     }
 
-    struct Defaults: Decodable {
+    struct Defaults {
         let title: String?
         let mock: String?
         let scenario: String?
@@ -99,6 +123,10 @@ struct Options {
                     themeName = value
                 }
             case "--icons": icons = URL(fileURLWithPath: value)
+            case "--background": background = value
+            case "--insets":
+                let v = try numbers(value, 2, argument)
+                insets = (v[0], v[1])
             case "--strings": strings = URL(fileURLWithPath: value)
             case "--media": media = URL(fileURLWithPath: value)
             case "--size":
@@ -154,7 +182,7 @@ struct Options {
             title = own.title
             if mock == nil, let name = own.mock, scenario == nil { mock = folder.appendingPathComponent(name) }
             scenario = scenario ?? own.scenario
-            background = own.background
+            background = background ?? own.background
             if let theme = own.theme, !arguments.contains("--theme") { themeName = theme }
             if size == nil, let width = own.width, let height = own.height { size = CGSize(width: width, height: height) }
         }

@@ -373,8 +373,12 @@ public final class LoomProfiler {
     }
 
     static func ownerText(_ owner: Owner, document: Document) -> String {
+        #if LOOM_PLAYER
+        var text = "node \(owner.node).\(owner.key.rawValue)"
+        #else
         let kind = Int(owner.node) < document.nodes.count ? "\(document.nodes[Int(owner.node)].kind)" : "node"
         var text = "\(kind).\(owner.key)"
+        #endif
         if let component = document.symbols?.componentChain(ofNode: owner.node).first { text += " in \(component.name)" }
         return text
     }

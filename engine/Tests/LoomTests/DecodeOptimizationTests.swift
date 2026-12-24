@@ -351,7 +351,7 @@ final class DecodeOptimizationTests: XCTestCase {
         reader = Reader(highBit, limits: DecodeLimits())
         XCTAssertEqual(try reader.varint(), UInt64(1) << 63, "ten-byte high bit")
         XCTAssertEqual(reader.pos, 10, "ten-byte high bit")
-        let wideInteger = Document(exprs: [Expr(code: [.push(.int(1 << 62))])], nodes: [spacer])
+        let wideInteger = Document(exprs: [Expr(code: [.push(wide(1 << 62))])], nodes: [spacer])
         XCTAssertEqual(try Document(data: titleDocument([], integerOperand: highBit)), wideInteger, "ten-byte integer operand")
 
         for length in 0...9 {

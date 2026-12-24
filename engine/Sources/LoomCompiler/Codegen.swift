@@ -2,7 +2,8 @@ import Foundation
 import LoomCore
 
 public enum LoomCompiler {
-    static let preludeBase = 1 << 40
+    static let preludeStrideBits = Int.bitWidth == 64 ? 32 : 23
+    static let preludeBase = Int.bitWidth == 64 ? 1 << 40 : 1 << 30
 
     public static func compile(_ source: String, prelude: String? = nil, libraries: LoomLibraries? = nil, trust: LoomTrust = .app, resources: ((String) -> String?)? = nil, modules: LoomModuleResolver? = nil, sourceID: String? = nil, theme: LoomThemeVocabulary? = nil, warnings: ((CompileError) -> Void)? = nil) throws -> Document {
         try compileDocument(source, preparePrelude: { try prelude.map(PreparedPrelude.init) }, libraries: libraries, trust: trust,

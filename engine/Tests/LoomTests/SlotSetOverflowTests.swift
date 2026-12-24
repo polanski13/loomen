@@ -59,7 +59,7 @@ final class SlotSetOverflowTests: XCTestCase {
     }
 
     func testSlotSetKeepsItsTwoWordLayout() {
-        XCTAssertEqual(MemoryLayout<SlotSet>.size, 16)
+        XCTAssertEqual(MemoryLayout<SlotSet>.size, Int.bitWidth == 64 ? 16 : 12)
     }
 
     func testOverflowWordsMatchTheSlotsAtBothEnds() {

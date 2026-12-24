@@ -52,9 +52,10 @@ final class ListTableTests: XCTestCase {
 
 extension ListTableTests {
     func testCompactRowsRetainExactIntegerKeysAndFallbackForFractionalHeights() {
-        let packed = LoomTableRow.compact(height: 2097151, key: 4294967295, revision: 3)
-        XCTAssertEqual(packed, .int(9007199254740991))
-        XCTAssertEqual(LoomTableRow.identity(packed)?.key, 4294967295)
+        let key = Int(clamping: 4_294_967_295 as Int64)
+        let packed = LoomTableRow.compact(height: 2097151, key: key, revision: 3)
+        XCTAssertEqual(packed, wide(2_097_151 << 32 + Int64(key)))
+        XCTAssertEqual(LoomTableRow.identity(packed)?.key, key)
         XCTAssertEqual(LoomTableRow.height(packed), 2097151)
         let precise = LoomTableRow.compact(height: 35.5, key: 1, revision: 4)
         XCTAssertEqual(LoomTableRow.identity(precise)?.revision, 4)

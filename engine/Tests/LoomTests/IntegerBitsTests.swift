@@ -44,12 +44,12 @@ final class IntegerBitsTests: XCTestCase {
         let out = try run("[bitAnd(v[0], v[1]), bitOr(v[0], v[1]), bitXor(v[0], v[1]), shiftLeft(v[0], v[2]), shiftRight(v[0], v[2]), wrapMul(v[0], v[1]), hash32(v[0], v[1])]", inputs: inputs)
         XCTAssertEqual(out.count, inputs.count)
         for (input, value) in zip(inputs, out) {
-            let (a, b, n) = (input[0], input[1], input[2])
+            let (a, b, n) = (Int64(input[0]), Int64(input[1]), Int64(input[2]))
             var x = UInt32(truncatingIfNeeded: a &* 73_856_093 ^ b &* 19_349_663)
             x ^= x >> 13
             x = x &* 0x5bd1_e995
             x ^= x >> 15
-            let want: [Value] = [.int(a & b), .int(a | b), .int(a ^ b), .int(a << n), .int(a >> n), .int(a &* b), .int(Int(x))]
+            let want: [Value] = [wide(a & b), wide(a | b), wide(a ^ b), wide(a << n), wide(a >> n), wide(a &* b), wide(Int64(x))]
             XCTAssertEqual(value, .list(want), "\(input)")
         }
     }
@@ -63,11 +63,11 @@ final class IntegerBitsTests: XCTestCase {
         let out = try run("[hash32(v[0], v[2]) % 10000 / 10000.0, bitAnd(bitXor(bitXor(wrapMul(v[0], 2654435761), wrapMul(v[1], 40503)), wrapMul(v[2], 97)), 2147483647) % 62]", inputs: inputs)
         XCTAssertEqual(out.count, inputs.count)
         for (input, value) in zip(inputs, out) {
-            let (index, tick, salt) = (input[0], input[1], input[2])
+            let (index, tick, salt) = (Int64(input[0]), Int64(input[1]), Int64(input[2]))
             let hash = (index &* 2_654_435_761) ^ (tick &* 40_503) ^ (salt &* 97)
-            let glyph = (hash & 0x7fff_ffff) % Self.alphabet.count
+            let glyph = Int(hash & 0x7fff_ffff) % Self.alphabet.count
             guard case let .list(pair) = value, pair.count == 2 else { return XCTFail("\(value)") }
-            XCTAssertEqual(pair[0].asDouble ?? -1, Self.noise(index, salt), accuracy: 1e-12, "\(input)")
+            XCTAssertEqual(pair[0].asDouble ?? -1, Self.noise(input[0], input[2]), accuracy: 1e-12, "\(input)")
             XCTAssertEqual(pair[1], .int(glyph), "\(input)")
         }
     }

@@ -150,10 +150,10 @@ extension VM {
         case .parseInt:
             switch first {
             case let .int(n): return .int(n)
-            case let .double(d): return Int(exactly: d.rounded(.towardZero)).map(Value.int) ?? .null
+            case let .double(d): return Int64(exactly: d.rounded(.towardZero)).map(LoomWholeNumbers.value) ?? .null
             case let .string(s):
-                guard let text = numericText(s, limit: 32), let n = Int(text) else { return .null }
-                return .int(n)
+                guard let text = numericText(s, limit: 32), let n = Int64(text) else { return .null }
+                return LoomWholeNumbers.value(n)
             default: return .null
             }
         case .parseDouble:
@@ -276,9 +276,9 @@ extension VM {
                   let decoded = String(data: bytes, encoding: .utf8) else { return .null }
             return .string(decoded)
         case .l10nPlural:
-            guard let key = first.asString, let count = second.asInt else { return .null }
+            guard let key = first.asString, let count = LoomWholeNumbers.truncated(second) else { return .null }
             let pluralKey = key.hasSuffix("_other") ? key : key + "_other"
-            let values = [.int(count)] + Array(args.dropFirst(2))
+            let values = [LoomWholeNumbers.value(count)] + Array(args.dropFirst(2))
             if let translated = env?.formatted(pluralKey, values) { return string(translated) }
             let singularKey = String(pluralKey.dropLast(6)) + "_one"
             let fallback = count.magnitude == 1 ? singularKey : pluralKey
@@ -345,7 +345,16 @@ extension VM {
         }
     }
 
-    static func hash32(_ a: Int, _ salt: Int) -> UInt32 {
+    static func exactWide(_ value: Value) -> Int64? {
+        switch value {
+        case let .int(i): return Int64(i)
+        case let .double(d): return Int64(exactly: d)
+        case let .bool(b): return b ? 1 : 0
+        default: return nil
+        }
+    }
+
+    static func hash32(_ a: Int64, _ salt: Int64) -> UInt32 {
         var x = UInt32(truncatingIfNeeded: (a &* 73_856_093) ^ (salt &* 19_349_663))
         x ^= x >> 13
         x = x &* 0x5bd1_e995
@@ -354,17 +363,19 @@ extension VM {
     }
 
     static func integerBits(_ fn: Builtin, _ args: ValueBuffer) -> Value {
-        guard args.count == 2, let a = exactInt(args[0]), let b = exactInt(args[1]) else { return .null }
+        guard args.count == 2, let a = exactWide(args[0]), let b = exactWide(args[1]) else { return .null }
+        let bits: Int64
         switch fn {
-        case .bitAnd: return .int(a & b)
-        case .bitOr: return .int(a | b)
-        case .bitXor: return .int(a ^ b)
-        case .shiftLeft: return .int(a << b)
-        case .shiftRight: return .int(a >> b)
-        case .wrapMul: return .int(a &* b)
-        case .hash32: return .int(Int(hash32(a, b)))
+        case .bitAnd: bits = a & b
+        case .bitOr: bits = a | b
+        case .bitXor: bits = a ^ b
+        case .shiftLeft: bits = a << b
+        case .shiftRight: bits = a >> b
+        case .wrapMul: bits = a &* b
+        case .hash32: bits = Int64(hash32(a, b))
         default: return .null
         }
+        return LoomWholeNumbers.value(bits)
     }
 
     private static func replaceASCII(_ text: String, delimiter: UInt8, replacement: String) -> Value? {
@@ -587,7 +598,7 @@ extension VM {
                 return string(LoomFormatters.formatFileSize(value, locale: locale))
             }
             #endif
-            return string(ByteCountFormatter.string(fromByteCount: input.asInt.map(Int64.init) ?? Int64.max, countStyle: .file))
+            return string(ByteCountFormatter.string(fromByteCount: LoomWholeNumbers.truncated(input) ?? Int64.max, countStyle: .file))
         case .formatDuration:
             if option.asString == "full" {
                 guard value >= 0, value <= 253_402_300_799 else { return .null }

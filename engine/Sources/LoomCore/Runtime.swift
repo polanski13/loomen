@@ -3605,7 +3605,7 @@ public final class LoomRuntime {
                 guard let self else { return }
                 var capture = snapshot
                 target.storeLocally(handle, in: &capture)
-                self.traceInput?("timer", String(describing: kind), [.double(seconds), .string(name ?? "")])
+                self.traceInput?("timer", kind.name, [.double(seconds), .string(name ?? "")])
                 self.runScheduled(ops, locals: capture)
             }
             if case .scheduled = result, actionTimers == nil {
@@ -3922,7 +3922,7 @@ public final class LoomRuntime {
         let timer = DispatchSource.makeTimerSource(queue: .main)
         let ns = UInt64(min(seconds, 3600.0) * 1_000_000_000)
         let waivable = trust >= .app
-        timer.schedule(deadline: .now() + .nanoseconds(Int(min(ns, UInt64(Int.max)))))
+        timer.schedule(deadline: .now() + .milliseconds(Int(ns / 1_000_000)))
         timer.setEventHandler { [weak self, weak token] in
             guard let self, let token, !(waivable && token.waivesTimeout), token.claimTimeout() else { return }
             self.enqueueAsyncCompletion(id: callId, result: .failure(LoomCallError(value: .string("timeout"))), immediateOnMain: true)
@@ -5421,7 +5421,7 @@ public final class LoomRuntime {
         let own = refreshing || force || e.deps.intersects(changed) || (localsChanged && e.usesLocals)
         if e.kind == .bind {
             let activePatch = localPatchLocal >= 0
-            let savedWhole = activePatch ? localPatchWhole : SlotSet()
+            let savedWhole = localPatchWhole
             let savedRecords = localPatchRecords
             let fresh = !activePatch && own && !localsChanged && !refreshing && !force
             if fresh {
@@ -5433,12 +5433,9 @@ public final class LoomRuntime {
             Element.withEach(e.children) { c in
                 update(c, changed: changed, localsChanged: childLocals)
             }
-            if activePatch { localPatchWhole = savedWhole }
+            localPatchWhole = savedWhole
             localPatchRecords = savedRecords
-            if fresh {
-                localPatchLocal = -1
-                localPatchWhole = SlotSet()
-            }
+            if fresh { localPatchLocal = -1 }
             return
         }
         if hasFlushListOps && e.kind == .forEach, let binding = forEachBinding(e.node), let batch = flushListOps[binding.target] {

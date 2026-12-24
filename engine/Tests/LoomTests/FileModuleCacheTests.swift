@@ -4,6 +4,10 @@ import XCTest
 import LoomCore
 
 final class FileModuleCacheTests: XCTestCase {
+    #if os(WASI)
+    override func setUpWithError() throws { throw XCTSkip("folder builds write files atomically, which WASI does not support") }
+    #endif
+
 
     func testScreenBuildChecksModuleDeclarationsWithoutCountingThePrelude() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).loom")

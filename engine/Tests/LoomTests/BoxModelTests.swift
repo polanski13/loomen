@@ -247,7 +247,7 @@ final class BoxModelTests: XCTestCase {
         XCTAssertEqual(a?.effectiveFont.lineHeight(pointSize: 14) ?? 0, 18.2, accuracy: 0.01)
         XCTAssertEqual(b?.effectiveFont.lineHeightPoints, 20)
         XCTAssertNil(b?.effectiveFont.lineHeightMultiple)
-        XCTAssertEqual(MemoryLayout<FontSpec>.size, 53)
+        XCTAssertEqual(MemoryLayout<FontSpec>.size, Int.bitWidth == 64 ? 53 : 37)
     }
 
     func testBoxPropertiesCompile() throws {

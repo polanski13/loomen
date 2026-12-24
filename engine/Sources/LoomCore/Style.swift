@@ -283,7 +283,7 @@ public enum ColorRef: Hashable {
 
     static func format(_ o: Double) -> String {
         let r = (o * 10000).rounded() / 10000
-        return r == r.rounded() ? String(Int(r)) : String(r)
+        return r == r.rounded() ? String(Int64(r)) : String(r)
     }
 
     public static func hsl(_ h: Double, _ s: Double, _ l: Double, _ a: Double = 1) -> UInt32 {

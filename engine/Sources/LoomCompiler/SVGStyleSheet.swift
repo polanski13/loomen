@@ -1,4 +1,5 @@
 import Foundation
+import LoomCore
 
 struct SVGStyleSheet {
     private enum Combinator { case descendant, child }
@@ -336,7 +337,7 @@ struct SVGStyleSheet {
         }
     }
 
-    private static func isSpace(_ byte: UInt8) -> Bool { XMLReader.isSpace(byte) || byte == 0x0c }
+    private static func isSpace(_ byte: UInt8) -> Bool { NumberScanner.isSpace(byte) || byte == 0x0c }
 
     private static func string<Bytes: RandomAccessCollection>(_ bytes: Bytes, _ range: Range<Int>) -> String where Bytes.Element == UInt8, Bytes.Index == Int {
         String(decoding: bytes[range], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)

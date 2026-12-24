@@ -1,8 +1,8 @@
 import Foundation
 
 extension LoomTransform3D {
-    private static let determinantCancellationTolerance: CGFloat = 1e-12
-    private static let largestConditionNumber: CGFloat = 1e12
+    private static let determinantCancellationTolerance: CGFloat = max(1e-12, 64 * .ulpOfOne)
+    private static let largestConditionNumber: CGFloat = min(1e12, 1 / (64 * .ulpOfOne))
 
     public func checkedInverse() -> LoomTransform3D? {
         let s0 = m11 * m22 - m21 * m12, s1 = m11 * m23 - m21 * m13, s2 = m11 * m24 - m21 * m14

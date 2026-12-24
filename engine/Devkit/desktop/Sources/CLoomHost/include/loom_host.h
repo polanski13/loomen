@@ -140,4 +140,15 @@ void loom_host_open_url(const char *_Nonnull url);
 void loom_host_quit(void);
 bool loom_host_lifecycle(void);
 
+#ifdef __wasi__
+void loom_web_event(const char *_Nonnull name, const char *_Nonnull text);
+uint32_t loom_web_input_length(void);
+uint8_t loom_web_input_byte(uint32_t index);
+void loom_web_layer(uint32_t step, float x, float y, float w, float h);
+int32_t loom_web_keep(uint32_t step, uint32_t id, float x, float y);
+int32_t loom_web_strip(uint32_t step, uint32_t id, double x, double y, double width, double from, double to);
+bool loom_web_glass(const float *_Nonnull values, uint32_t count);
+void loom_web_wallpaper(const char *_Nonnull look, float x, float y, float w, float h, float phase);
+#endif
+
 #endif

@@ -42,9 +42,11 @@ final class NumericTextTests: XCTestCase {
         let upper = -lower
         let values = [lower.nextDown, lower, -2.75, upper.nextDown, upper]
         let output = try parse(values.map(Value.double))
+        let below = Int64(exactly: lower.nextDown.rounded(.towardZero)).map(wide) ?? .null
+        let above = Int64(exactly: upper).map(wide) ?? .null
         let expected: [Value] = [
-            [.null, .double(lower.nextDown)], [.int(Int.min), .double(lower)], [.int(-2), .double(-2.75)],
-            [.int(Int.max - 1023), .double(upper.nextDown)], [.null, .double(upper)]
+            [below, .double(lower.nextDown)], [.int(Int.min), .double(lower)], [.int(-2), .double(-2.75)],
+            [.int(Int(upper.nextDown)), .double(upper.nextDown)], [above, .double(upper)]
         ]
         XCTAssertEqual(output, expected)
     }

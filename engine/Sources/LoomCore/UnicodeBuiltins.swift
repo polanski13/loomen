@@ -34,7 +34,7 @@ enum LoomUnicode {
         guard let items = value.asList, items.count <= VM.collectionLimit else { return .null }
         var scalars = String.UnicodeScalarView()
         for item in items {
-            guard let code = VM.exactInt(item), code >= 0, code <= Int(UInt32.max),
+            guard let code = VM.exactInt(item), code >= 0, code <= 0x10ffff,
                   let scalar = Unicode.Scalar(UInt32(code)) else { return .null }
             scalars.append(scalar)
         }
@@ -129,7 +129,7 @@ public extension String {
         if removals.isEmpty { return end == source.length ? self : source.substring(to: end) }
         let result = NSMutableString(string: source.substring(to: end))
         for range in removals.reversed() { result.deleteCharacters(in: range) }
-        return result as String
+        return String(result)
     }
 
     func previewBounds(visibleCharacters limit: Int, markBudget: Int, embeddedRange: (Int) -> NSRange? = { _ in nil }) -> (end: Int, removals: [NSRange]) {

@@ -43,7 +43,24 @@ final class DocumentValueTests: XCTestCase {
         XCTAssertTrue(table.isReady)
         XCTAssertEqual(table.value, [16, 17, 18, 19, 20, 21, 22, 23])
         XCTAssertEqual(table.value, [16, 17, 18, 19, 20, 21, 22, 23])
+        #if canImport(Dispatch)
         XCTAssertEqual(threads, [false])
+        #else
+        XCTAssertEqual(threads.count, 1)
+        #endif
+    }
+
+    func testValueReadRightAfterAPrefetchArrives() throws {
+        let document = try document()
+        var runs = 0
+        let table = LoomDocumentValue(document: { document }, handler: "load", value: "table") { value -> [Int] in
+            runs += 1
+            return self.widths(value)
+        }
+        table.prefetch()
+        XCTAssertEqual(table.value.count, 8)
+        XCTAssertEqual(runs, 1)
+        XCTAssertTrue(table.isReady)
     }
 
     func testValueWithoutPrefetchComputesOnceInPlace() throws {
@@ -59,6 +76,7 @@ final class DocumentValueTests: XCTestCase {
         XCTAssertEqual(runs, 1)
     }
 
+    #if canImport(Dispatch)
     func testReadersDuringAPrefetchWaitForItsResult() throws {
         let document = try document()
         let started = DispatchSemaphore(value: 0)
@@ -92,6 +110,7 @@ final class DocumentValueTests: XCTestCase {
         XCTAssertTrue(read.allSatisfy { $0 == [16, 17, 18, 19, 20, 21, 22, 23] })
         XCTAssertEqual(runs, 1)
     }
+    #endif
 
     func testAMissingDocumentGivesTheTransformNil() {
         let table = LoomDocumentValue(document: { nil }, handler: "load", value: "table") { value -> Int in

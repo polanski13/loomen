@@ -1,6 +1,6 @@
 #if canImport(QuartzCore)
 import QuartzCore
-#else
+#elseif canImport(Dispatch)
 import Dispatch
 #endif
 

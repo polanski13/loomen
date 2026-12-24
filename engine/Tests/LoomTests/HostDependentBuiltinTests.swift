@@ -56,7 +56,7 @@ final class HostDependentBuiltinTests: XCTestCase {
     func testMediumDateTimeEqualsDateFormatterMediumMedium() throws {
         let locales = ["en_US", "en_GB", "ru_RU", "de_DE", "fr_FR", "ja_JP", "ar", "ko_KR", "pt_BR"]
         let zones = ["America/New_York", "Asia/Dubai", "Pacific/Auckland"]
-        var seconds = 1_704_067_200
+        var seconds: Int64 = 1_704_067_200
         for locale in locales {
             for zone in zones {
                 let reference = DateFormatter()
@@ -73,14 +73,14 @@ final class HostDependentBuiltinTests: XCTestCase {
                     short.timeZone = reference.timeZone
                     short.dateStyle = .medium
                     short.timeStyle = .short
-                    XCTAssertEqual(try run("formatDate(arg, \"dateTime\")", .int(seconds), locale: locale, zone: zone), .string(short.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))), "\(locale) \(zone)")
+                    XCTAssertEqual(try run("formatDate(arg, \"dateTime\")", wide(seconds), locale: locale, zone: zone), .string(short.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))), "\(locale) \(zone)")
                     for (style, dateStyle) in [("shortDateTime", DateFormatter.Style.short), ("longDateTime", .long)] {
                         short.dateStyle = dateStyle
-                        XCTAssertEqual(try run("formatDate(arg, \"\(style)\")", .int(seconds), locale: locale, zone: zone), .string(short.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))), "\(style) \(locale) \(zone)")
+                        XCTAssertEqual(try run("formatDate(arg, \"\(style)\")", wide(seconds), locale: locale, zone: zone), .string(short.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))), "\(style) \(locale) \(zone)")
                     }
                     short.dateStyle = .medium
-                    XCTAssertEqual(try run("formatDate(arg, \"mediumDateTime\")", .int(seconds), locale: locale, zone: zone), .string(expected), "\(locale) \(zone)")
-                    XCTAssertEqual(try run("formatDate(arg, \"mediumDateTime\", \"\(locale)\", \"\(zone)\")", .int(seconds), locale: "fr", zone: "UTC"), .string(expected), "\(locale) \(zone)")
+                    XCTAssertEqual(try run("formatDate(arg, \"mediumDateTime\")", wide(seconds), locale: locale, zone: zone), .string(expected), "\(locale) \(zone)")
+                    XCTAssertEqual(try run("formatDate(arg, \"mediumDateTime\", \"\(locale)\", \"\(zone)\")", wide(seconds), locale: "fr", zone: "UTC"), .string(expected), "\(locale) \(zone)")
                 }
             }
         }

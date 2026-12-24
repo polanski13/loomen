@@ -28,7 +28,11 @@ public final class LoomDocumentValue<Result> {
         }
         phase = .running
         condition.unlock()
+        #if canImport(Dispatch)
         loomDocumentValueQueue.async { self.land(self.make()) }
+        #else
+        land(make())
+        #endif
     }
 
     public var isReady: Bool {
@@ -65,7 +69,9 @@ public final class LoomDocumentValue<Result> {
     }
 }
 
+#if canImport(Dispatch)
 private let loomDocumentValueQueue = DispatchQueue(label: "loom.documentValue", qos: .userInitiated)
+#endif
 
 public final class LoomDocumentEvaluator {
     private struct Query: Hashable {

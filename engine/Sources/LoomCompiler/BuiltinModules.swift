@@ -31,7 +31,7 @@ public enum LoomBuiltinModules {
         defer { lock.unlock() }
         if let cached = cache[path] { return cached.text }
         let name = String(path.dropFirst(5))
-        guard let url = LoomCompilerResources.bundle.url(forResource: name, withExtension: "loom", subdirectory: "Docs/modules"),
+        guard let url = LoomCompilerResources.url(name, withExtension: "loom", subdirectory: "Docs/modules"),
               let t = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         cache[path] = Entry(text: t)
         return t

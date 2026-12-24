@@ -108,7 +108,7 @@ final class PropKeyFormatTests: XCTestCase {
 
     func testAPropKeyKeepsAPropAtItsSize() {
         XCTAssertEqual(MemoryLayout<PropKey>.size, 2)
-        XCTAssertEqual(MemoryLayout<Prop>.stride, 24)
-        XCTAssertEqual(MemoryLayout<FontSpec>.size, 53)
+        XCTAssertEqual(MemoryLayout<Prop>.stride, Int.bitWidth == 64 ? 24 : 16)
+        XCTAssertEqual(MemoryLayout<FontSpec>.size, Int.bitWidth == 64 ? 53 : 37)
     }
 }

@@ -9,7 +9,7 @@ final class PluginLanguageTests: XCTestCase {
 
     private func wait(until condition: () -> Bool) {
         let end = Date().addingTimeInterval(1)
-        while !condition(), Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
+        while !condition(), Date() < end { runMainLoop(until: Date().addingTimeInterval(0.005)) }
         XCTAssertTrue(condition())
     }
 

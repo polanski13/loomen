@@ -35,7 +35,7 @@ public enum LoomGameValues {
     public static func pixels(_ art: LoomPixelArt) -> Value {
         .record(LoomRecord(pairs: [
             ("w", .int(art.width)), ("h", .int(art.height)),
-            ("palette", .list(art.palette.map { .int(Int($0)) })),
+            ("palette", .list(art.palette.map { LoomWholeNumbers.value(Int64($0)) })),
             ("grid", .string(art.encoded())),
         ]))
     }
@@ -50,7 +50,7 @@ public enum LoomGameValues {
     public static func tilemap(_ map: LoomTilemap, pixels: [String: Value] = [:]) -> Value {
         let tilesets: [Value] = map.tilesets.map { ts in
             var pairs: [(String, Value)] = [
-                ("first", .int(Int(ts.firstGid))), ("image", .string(ts.image)),
+                ("first", LoomWholeNumbers.value(Int64(ts.firstGid))), ("image", .string(ts.image)),
                 ("iw", .int(ts.imageWidth)), ("ih", .int(ts.imageHeight)), ("tw", .int(ts.tileWidth)), ("th", .int(ts.tileHeight)),
                 ("cols", .int(ts.columns)), ("count", .int(ts.tileCount)), ("margin", .int(ts.margin)), ("spacing", .int(ts.spacing)),
                 ("tiles", .list(ts.tiles.sorted(by: { $0.key < $1.key }).map { id, info in

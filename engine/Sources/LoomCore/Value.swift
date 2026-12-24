@@ -67,7 +67,7 @@ public enum Value: Hashable {
     public var asInt: Int? {
         switch self {
         case let .int(i): return i
-        case let .double(d): return d.isFinite && Swift.abs(d) < 9.2e18 ? Int(d) : nil
+        case let .double(d): return d.isFinite && Swift.abs(d) < LoomWholeNumbers.limit ? Int(d) : nil
         case let .bool(b): return b ? 1 : 0
         case let .string(s): return Int(s)
         default: return nil
@@ -90,7 +90,7 @@ public enum Value: Hashable {
         case let .bool(b): return b ? "true" : "false"
         case let .int(i): return String(i)
         case let .double(d):
-            if d.rounded() == d, abs(d) < 1e15 { return String(Int(d)) }
+            if d.rounded() == d, abs(d) < LoomWholeNumbers.plainText { return String(Int64(d)) }
             return String(d)
         case let .string(s): return s
         case let .spans(s): return s.string

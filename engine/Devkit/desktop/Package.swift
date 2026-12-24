@@ -66,6 +66,43 @@ if let rust = Context.environment["LOOM_ANDROID"] {
             ]
         )
     ]
+} else if Context.environment["LOOM_PLAYER"] != nil {
+    let recording = Context.environment["LOOM_RECORD"] != nil, name = recording ? "LoomRecord" : "LoomWeb"
+    var link = ["-z", "stack-size=8388608", "--stack-first", "--global-base=8388608"]
+    var compile = ["-module-alias", "Foundation=LoomFoundation", "-Osize"]
+    for flag in ["-disable-reflection-metadata", "-disable-implicit-string-processing-module-import"] { compile += ["-Xfrontend", flag] }
+    if !recording { link.append("--allow-undefined-file=" + Context.packageDirectory + "/../web/host.txt") }
+    var linker = recording ? [] : ["-Xclang-linker", "-mexec-model=reactor"]
+    for flag in link + ["--emit-relocs"] { linker += ["-Xlinker", flag] }
+    let player = Target.executableTarget(
+        name: name,
+        dependencies: ["CLoomHost", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomFoundation", package: "Loom")],
+        path: "Sources/LoomDesktop",
+        exclude: ["Window.swift", "main.swift", "Bench.swift", "Android.swift", recording ? "Web.swift" : "Record.swift"],
+        swiftSettings: [.define("LOOM_PLAYER"), .enableExperimentalFeature("Extern"), .unsafeFlags(compile)],
+        linkerSettings: [.unsafeFlags(linker)]
+    )
+    package.products = [.executable(name: name, targets: [name])]
+    package.targets = [.target(name: "CLoomHost"), player]
+    if recording {
+        package.targets.append(.target(name: "LoomRecorder", dependencies: ["CLoomHost"]))
+        player.dependencies.append("LoomRecorder")
+        player.swiftSettings?.append(.define("LOOM_RECORD"))
+    }
+} else if Context.environment["LOOM_RECORD"] != nil {
+    package.products = [.executable(name: "LoomRecord", targets: ["LoomRecord"])]
+    package.targets = [
+        .target(name: "CLoomHost"),
+        .target(name: "LoomRecorder", dependencies: ["CLoomHost"]),
+        .executableTarget(
+            name: "LoomRecord",
+            dependencies: ["CLoomHost", "LoomRecorder", .product(name: "LoomCore", package: "Loom"), .product(name: "LoomCompiler", package: "Loom")],
+            path: "Sources/LoomDesktop",
+            exclude: ["Window.swift", "main.swift", "Bench.swift", "Android.swift", "Web.swift"],
+            swiftSettings: [.define("LOOM_RECORD")]
+        ),
+        .testTarget(name: "LoomDesktopTests", dependencies: ["LoomRecord"], swiftSettings: [.unsafeFlags(["-module-alias", "LoomDesktop=LoomRecord"])]),
+    ]
 } else if Context.environment["LOOM_PLATFORM_SERVICES"] != nil || FileManager.default.fileExists(atPath: services + "/Package.swift") {
     package.dependencies.append(.package(name: "PlatformServices", path: services))
     #if os(Windows)

@@ -504,7 +504,7 @@ final class LanguageFeaturesTests: XCTestCase {
             ([.int(3), .int(-1), .int(4)], .int(6)),
             ([.int(3), .double(0.5), .int(4)], .double(7.5)),
             ([.int(2), .string(" items"), .int(3)], .string("2 items3")),
-            ([.int(Int.max), .int(1), .int(-Int.max)], .double(0)),
+            ([.int(Int.max), .int(1), .int(-Int.max)], .double(Double(Int.max) + 1 - Double(Int.max))),
         ]
         for (values, expected) in cases {
             XCTAssertTrue(runtime.handle("addValues", [.list(values)]))

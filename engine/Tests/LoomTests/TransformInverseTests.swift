@@ -42,9 +42,9 @@ final class TransformInverseTests: XCTestCase {
 
         let onScreen = project(x: 40, y: -25, z: 0, through: card)
         let back = project(x: onScreen.x, y: onScreen.y, z: onScreen.z, through: try XCTUnwrap(card.checkedInverse()))
-        XCTAssertEqual(back.x, 40, accuracy: 1e-9)
-        XCTAssertEqual(back.y, -25, accuracy: 1e-9)
-        XCTAssertEqual(back.z, 0, accuracy: 1e-9)
+        XCTAssertEqual(back.x, 40, accuracy: placementAccuracy)
+        XCTAssertEqual(back.y, -25, accuracy: placementAccuracy)
+        XCTAssertEqual(back.z, 0, accuracy: placementAccuracy)
     }
 
     func testSingular() throws {
@@ -69,14 +69,14 @@ final class TransformInverseTests: XCTestCase {
             XCTAssertNil(turn.concatenating(line).concatenating(turn).checkedInverse(), "\(step)")
         }
 
-        for scale in [1e-9, 1e9] as [CGFloat] {
+        for scale in (CGFloat.ulpOfOne < 1e-12 ? [1e-9, 1e9] : [1e-4, 1e4]) as [CGFloat] {
             let inverse = try XCTUnwrap(LoomTransform3D().scaledBy(x: scale, y: 1, z: scale).checkedInverse())
-            XCTAssertEqual(inverse.m11 * scale, 1, accuracy: 1e-12)
+            XCTAssertEqual(inverse.m11 * scale, 1, accuracy: max(1e-12, 4 * .ulpOfOne))
         }
         let unit = CGFloat(sign: .plus, exponent: -269, significand: 1)
         let subnormalDeterminant = LoomTransform3D(m11: unit, m12: -unit, m13: -unit, m14: -unit, m21: unit, m22: 0, m23: -unit, m24: 0, m31: 0, m32: unit, m33: -unit, m34: -unit, m41: 2 * unit, m42: -unit, m43: -2 * unit, m44: -unit)
         XCTAssertNil(subnormalDeterminant.checkedInverse())
-        for (gap, isInvertible) in [(1e-12, false), (1e-9, true)] as [(CGFloat, Bool)] {
+        for (gap, isInvertible) in (CGFloat.ulpOfOne < 1e-12 ? [(1e-12, false), (1e-9, true)] : [(1e-6, false), (1e-2, true)]) as [(CGFloat, Bool)] {
             let nearlyEqualRows = LoomTransform3D(m11: 1, m12: 1, m13: 1, m14: 1, m21: 1, m22: 1, m23: -1, m24: -1, m31: 1, m32: -1, m33: 1, m34: -1, m41: 1, m42: 1, m43: 1, m44: 1 + gap)
             XCTAssertEqual(nearlyEqualRows.checkedInverse() != nil, isInvertible)
         }
@@ -104,7 +104,7 @@ final class TransformInverseTests: XCTestCase {
         let inverse = try XCTUnwrap(transform.checkedInverse(), file: file, line: line)
         for product in [transform.concatenating(inverse), inverse.concatenating(transform)] {
             for (value, expected) in zip(entries(product), entries(.identity)) {
-                XCTAssertEqual(value, expected, accuracy: 1e-9, file: file, line: line)
+                XCTAssertEqual(value, expected, accuracy: placementAccuracy, file: file, line: line)
             }
         }
     }

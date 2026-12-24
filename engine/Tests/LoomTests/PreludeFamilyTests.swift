@@ -77,6 +77,9 @@ final class PreludeFamilyTests: XCTestCase {
     }
 
     func testFolderBuildRecompilesOnlyTheScreensOfAChangedFamily() throws {
+        #if os(WASI)
+        throw XCTSkip("folder builds write files atomically, which WASI does not support")
+        #else
         let manager = FileManager.default
         let root = manager.temporaryDirectory.appendingPathComponent("loom-families-\(UUID().uuidString)")
         let source = root.appendingPathComponent("Loom")
@@ -97,6 +100,7 @@ final class PreludeFamilyTests: XCTestCase {
         var changedCore = bundle(chat: "component ChatBubble(text) { Text(text) }", stars: "component StarBadge(count) { Text(\"★\") }")
         changedCore.core = "let pageInset = 16\ncomponent Card(title) { Text(title).padding(pageInset) }"
         XCTAssertEqual(build(changedCore), ["chat.loom", "plain.loom", "stars.loom"])
+        #endif
     }
 
     func testAppendingToAFamilyPreludeMatchesTheComposedText() throws {

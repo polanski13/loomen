@@ -35,7 +35,7 @@ extension LoomCompiler {
         var types: [String: TypeDeclaration]
 
         static func parse(_ source: String, ordinal: Int) throws -> PreludeParts {
-            var lexer = Lexer(source, offsetBase: LoomCompiler.preludeBase + ordinal << 32)
+            var lexer = Lexer(source, offsetBase: LoomCompiler.preludeBase + ordinal << LoomCompiler.preludeStrideBits)
             var parser = Parser(try lexer.tokens())
             let file = try parser.file(allowingComponentOverrides: true)
             return PreludeParts(components: file.components,
@@ -51,7 +51,7 @@ extension LoomCompiler {
     }
 
     static func preludeFile(offset: Int, families: [String]) -> String {
-        let ordinal = (offset - preludeBase) >> 32
+        let ordinal = (offset - preludeBase) >> preludeStrideBits
         guard ordinal > 0, ordinal <= families.count else { return "prelude" }
         return "prelude/" + families[ordinal - 1]
     }

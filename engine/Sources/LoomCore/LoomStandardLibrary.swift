@@ -334,7 +334,7 @@ public enum LoomStandardLibrary {
         let left: Bool
         let space: Bool
         let digits: Int
-        let unit: UInt
+        let unit: UInt64
 
         init(symbol: String, thousands: String, decimal: String, left: Bool, space: Bool, digits: Int) {
             self.symbol = symbol
@@ -343,7 +343,7 @@ public enum LoomStandardLibrary {
             self.left = left
             self.space = space
             self.digits = digits
-            var factor: UInt = 1
+            var factor: UInt64 = 1
             for _ in 0 ..< digits { factor *= 10 }
             self.unit = factor
         }
@@ -376,7 +376,7 @@ public enum LoomStandardLibrary {
         }
     }
 
-    static func currency(_ amount: Int, _ code: String, trimZeros: Bool = false) -> String {
+    static func currency(_ amount: Int64, _ code: String, trimZeros: Bool = false) -> String {
         let c = resolvedCurrency(code)
         var bytes: [UInt8] = []
         bytes.reserveCapacity(32)
@@ -388,7 +388,7 @@ public enum LoomStandardLibrary {
         let magnitude = amount.magnitude
         let whole = magnitude / c.unit
         if whole < 1000 {
-            appendUnsigned(whole, into: &bytes)
+            appendUnsigned(UInt(whole), into: &bytes)
         } else {
             var reversedDigits: [UInt8] = []
             reversedDigits.reserveCapacity(20)
@@ -448,7 +448,7 @@ public enum LoomStandardLibrary {
         return grouping.string(from: NSNumber(value: value)) ?? String(value)
     }
 
-    private static func localDayStart(year: Int, month: Int, day: Int) -> Int? {
+    private static func localDayStart(year: Int, month: Int, day: Int) -> Int64? {
         guard (1...9999).contains(year), (1...12).contains(month), (1...31).contains(day) else { return nil }
         formatLock.lock()
         defer { formatLock.unlock() }
@@ -459,7 +459,7 @@ public enum LoomStandardLibrary {
         }
         guard let date = localCalendar.date(from: DateComponents(year: year, month: month, day: day)),
               localCalendar.component(.day, from: date) == day else { return nil }
-        return Int(localCalendar.startOfDay(for: date).timeIntervalSince1970)
+        return Int64(localCalendar.startOfDay(for: date).timeIntervalSince1970)
     }
 
     private static func formatDateParts(_ date: Date, utc: Bool) -> Value {
@@ -568,26 +568,26 @@ public enum LoomStandardLibrary {
         return String(text.filter { $0.isASCII && $0.isNumber })
     }
 
-    private static func parseDigitNumber(_ text: String) -> Int? {
+    private static func parseDigitNumber(_ text: String) -> Value? {
         if text.utf8.allSatisfy({ $0 < 0x80 }) {
             var count = 0
-            var result = 0
+            var result: Int64 = 0
             for byte in text.utf8 where byte >= 48 && byte <= 57 {
-                result = result * 10 + Int(byte - 48)
+                result = result * 10 + Int64(byte - 48)
                 count += 1
                 if count == 18 { break }
             }
-            return count > 0 ? result : nil
+            return count > 0 ? LoomWholeNumbers.value(result) : nil
         }
         var count = 0
-        var result = 0
+        var result: Int64 = 0
         for ch in text where ch.isASCII && ch.isNumber {
             guard let scalar = ch.unicodeScalars.first else { continue }
-            result = result * 10 + Int(scalar.value - 48)
+            result = result * 10 + Int64(scalar.value - 48)
             count += 1
             if count == 18 { break }
         }
-        return count > 0 ? result : nil
+        return count > 0 ? LoomWholeNumbers.value(result) : nil
     }
 
     private static func withoutEmoji(_ text: String) -> String {
@@ -759,7 +759,7 @@ public enum LoomStandardLibrary {
         }
         l.implement("time.dayStart") { args in
             guard args.count == 3, let year = args[0].asInt, let month = args[1].asInt, let day = args[2].asInt else { return .null }
-            return localDayStart(year: year, month: month, day: day).map { .int($0) } ?? .null
+            return localDayStart(year: year, month: month, day: day).map(LoomWholeNumbers.value) ?? .null
         }
         l.implement("time.dateParts") { args in
             guard let at = date(args) else { return .null }
@@ -787,14 +787,14 @@ public enum LoomStandardLibrary {
             return driver.loomFrames(maxFps: args.first?.asDouble ?? 0) { dt in
                 guard dt > 0 else { return }
                 elapsed += min(dt, 0.25) * 1000
-                emit(exact ? .double(elapsed) : .int(Int(elapsed.rounded())))
+                emit(exact ? .double(elapsed) : LoomWholeNumbers.value(Int64(elapsed.rounded())))
             }
         }
         l.implement("format.dateTime") { args in
             date(args).map { .string(formatDateTime($0)) } ?? .null
         }
         l.implement("format.currency") { args in
-            guard args.count == 2 || args.count == 3, let amount = args[0].asInt else { return .null }
+            guard args.count == 2 || args.count == 3, let amount = LoomWholeNumbers.truncated(args[0]) else { return .null }
             return .string(currency(amount, args[1].text, trimZeros: args.count == 3 && args[2].isTruthy))
         }
         l.implement("format.time") { args in
@@ -890,7 +890,7 @@ public enum LoomStandardLibrary {
         l.implement("text.find") { args in
             guard args.count == 2, case let .string(text) = args[0], case let .string(target) = args[1], !target.isEmpty,
                   text.utf16.count <= 65_536, target.utf16.count <= 65_536 else { return .null }
-            #if os(Linux) || os(Windows)
+            #if os(Linux) || os(Windows) || os(WASI)
             guard let range = text.firstRange(of: target) else { return .null }
             #else
             guard let range = text.range(of: target) else { return .null }
@@ -922,7 +922,7 @@ public enum LoomStandardLibrary {
             localeName(args) { $0.localizedString(forScriptCode: $1) }
         }
         l.implement("text.number") { args in
-            parseDigitNumber(args.first?.text ?? "").map { .int($0) } ?? .null
+            parseDigitNumber(args.first?.text ?? "") ?? .null
         }
         l.implement("format.bytes") { args in
             guard let n = args.first?.asDouble, n.isFinite else { return .null }

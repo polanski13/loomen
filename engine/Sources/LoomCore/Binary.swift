@@ -111,7 +111,10 @@ struct Writer {
     }
 
     mutating func uint(_ v: Int) { varint(UInt64(max(0, v))) }
-    mutating func sint(_ v: Int) { varint(UInt64(bitPattern: Int64((v << 1) ^ (v >> 63)))) }
+    mutating func sint(_ v: Int) {
+        let wide = Int64(v)
+        varint(UInt64(bitPattern: (wide << 1) ^ (wide >> 63)))
+    }
 
     mutating func string(_ s: String) {
         uint(intern(s))
@@ -219,9 +222,9 @@ struct Reader {
         return Int(v)
     }
 
-    mutating func sint() throws -> Int {
+    mutating func sint() throws -> Int64 {
         let v = try varint()
-        return Int(Int64(bitPattern: (v >> 1) ^ (0 &- (v & 1))))
+        return Int64(bitPattern: (v >> 1) ^ (0 &- (v & 1)))
     }
 
     mutating func index32(below count: Int) throws -> Int32 {
@@ -288,7 +291,7 @@ struct Reader {
         case 0: return .null
         case 1: return .bool(false)
         case 2: return .bool(true)
-        case 3: return .int(try sint())
+        case 3: return LoomWholeNumbers.value(try sint())
         case 4: return .double(try double())
         case 5: return .string(try string())
         case 6:

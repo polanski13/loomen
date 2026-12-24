@@ -1,23 +1,32 @@
 import CLoomHost
 import Foundation
-import LoomCompiler
 import LoomCore
 
 final class Screen: LoomRuntimeDelegate {
-    private lazy var session = open()
-    private let document: Document
+    private(set) lazy var session = open()
+    let document: Document
     private let state: [String: Value]
     private let libraries: LoomLibraries
     private let rightToLeft: Bool
     let clock: Clock
-    private let mock: Mock
+    let mock: Mock
+    var slide = Slide()
+    private var look: (theme: URL?, shade: String?)
     private let environment: Environment
     private let type: Typesetter
     private let images: Images
     private let painter: Painter
+    private(set) var awaited: Double?
+    private(set) var painted = 0
     private var background: Ink
+    var opaque: Bool { background.a > 0 }
+    private var calls: [(name: String, arguments: [Value])] = []
     private var updates: [String: Value]
+    var insets: (top: Double, bottom: Double)?
     private var known: [ObjectIdentifier: Element] = [:]
+    private var walked: [Int] = []
+    private var given: [String: Value] = [:]
+    private var waiting: (state: [Int], found: [ObjectIdentifier: [Element]]) = ([], [:])
     private var size: CGSize
     private var pointer: CGPoint?
     private var hoverTarget: Element?
@@ -37,6 +46,7 @@ final class Screen: LoomRuntimeDelegate {
     private static var sessions: UInt32 = 0
     private var scrollRouter = ScrollRouter()
     private var shown = false
+    private var dressed = false
     struct Described: Hashable { let id: UInt64, part: UInt32 }
     var described: [Described: Access.Node] = [:]
     private var requestedMore = Set<ObjectIdentifier>()
@@ -56,7 +66,7 @@ final class Screen: LoomRuntimeDelegate {
     let title: String
     let initialSize: CGSize
 
-    private var runtime: LoomRuntime { session.runtime }
+    var runtime: LoomRuntime { session.runtime }
 
     init(_ options: Options, state extra: [String: Value] = [:], host: ScreenLibraries? = nil) throws {
         let prelude = try Prelude.cached(options.prelude)
@@ -67,35 +77,30 @@ final class Screen: LoomRuntimeDelegate {
         images = try Images(icons: options.icons, media: options.media)
         environment = try Environment(options.strings)
         for (key, value) in scenario.strings { environment.strings[key] = value.text }
-        let source = try String(contentsOf: options.screen, encoding: .utf8)
-        let file = options.screen.standardizedFileURL.resolvingSymlinksInPath()
-        let folder = file.deletingLastPathComponent()
-        do {
-            document = try LoomCompiler.compile(source, prelude: prelude.text.isEmpty ? nil : prelude.text, libraries: prelude.libraries,
-                                                resources: LoomSVG.fileResolver(base: folder), modules: LoomScreenBuild.moduleFiles(root: folder), sourceID: file.path)
-        } catch let error as CompileError {
-            throw Failure("\(error.file ?? file.path):\(error.line):\(error.column): \(error.message)")
-        }
+        document = try Compiled.document(options.screen.standardizedFileURL.resolvingSymlinksInPath(), prelude: prelude)
         palette.apply(tokens: document.meta["tokens"])
         clock = Clock()
         tooltips = Tooltips(clock)
         mock = Mock(scenario.libraries, clock: clock)
         type = Typesetter(palette: palette, images: images)
-        painter = Painter(type: type, images: images)
+        painter = Painter(type: type, images: images, motions: Motions(structural: document.meta["structuralAnimation"]?.asDouble ?? 0))
+        painter.tabs = Tabs(document)
         let images = images
         environment.sizes = { images.size($0) }
         state = scenario.state.merging(extra) { $1 }
-        libraries = (host ?? mock).libraries(prelude.libraries, for: document)
+        libraries = (host ?? mock).libraries(try prelude.libraries(for: document), for: document)
         rightToLeft = scenario.rightToLeft
         updates = scenario.update
-        let shade = options.background ?? document.meta["background"]?.asString
-        background = shade == "clear" ? palette.ink(.token("background"), "background") : palette.ink(shade.flatMap { ColorRef(string: $0) }, "background")
+        calls = scenario.calls
+        look = (options.theme, options.background ?? document.meta["background"]?.asString)
+        background = Self.backdrop(look.shade, palette)
         title = options.title ?? (document.title.isEmpty ? options.screen.deletingPathExtension().lastPathComponent : document.title)
         initialSize = options.size ?? CGSize(width: scenario.width ?? 420, height: scenario.height ?? 700)
         size = initialSize
+        insets = options.insets
     }
 
-    init(document: Document, title: String, size: CGSize, state: [String: Value]) throws {
+    init(document: Document, title: String, size: CGSize, state: [String: Value], paper: String? = nil) throws {
         let palette = try Palette(file: nil, name: "Day")
         images = try Images(icons: nil, media: nil)
         environment = try Environment(nil)
@@ -104,14 +109,60 @@ final class Screen: LoomRuntimeDelegate {
         mock = Mock([:], clock: clock)
         type = Typesetter(palette: palette, images: images)
         painter = Painter(type: type, images: images)
-        background = palette.ink(.token("background"), "background")
+        background = Self.backdrop(paper, palette)
         (self.document, self.title, self.state, libraries, rightToLeft, updates) = (document, title, state, .standard, false, [:])
         (self.size, initialSize) = (size, size)
+        look = (nil, paper)
     }
+
+    private static func backdrop(_ shade: String?, _ palette: Palette) -> Ink {
+        switch shade {
+        case "none": return .clear
+        case "clear": return palette.ink(.token("background"), "background")
+        default: return palette.ink(shade.flatMap { ColorRef(string: $0) }, "background")
+        }
+    }
+
+    func dress(_ name: String) throws {
+        var palette = try Palette(file: look.theme, name: name)
+        palette.apply(tokens: document.meta["tokens"])
+        type.palette = palette
+        background = Self.backdrop(look.shade, palette)
+        dressed = true
+        loom_host_redraw()
+    }
+
+    func observe(_ performed: @escaping (String, [Value]) -> Void) { mock.performed = performed }
 
     func change(_ animation: Double, _ body: (LoomRuntime) -> Void) {
         if animation > 0 { runtime.animateNextFlush(animation) }
         body(runtime)
+    }
+
+    func deliver(_ name: String, _ value: Value, over animation: Double = 0) {
+        change(animation) { runtime in
+            let old = runtime.value(of: name)
+            runtime.set(name, value)
+            guard let slot = document.slot(named: name), document.sources.contains(where: { $0.slot == slot }), runtime.value(of: name) != old else { return }
+            runtime.handle("change", [.string(name)])
+        }
+        loom_host_redraw()
+    }
+
+    func give(_ name: String, _ value: Value, over animation: Double = 0) {
+        given[name] = value
+        deliver(name, value, over: animation)
+    }
+
+    func amend(_ name: String, _ edit: Value, over animation: Double = 0) -> Bool {
+        guard let old = given[name], let value = Edit.apply(edit, to: old) else { return false }
+        give(name, value, over: animation)
+        return true
+    }
+
+    func call(_ name: String, _ arguments: [Value]) -> Bool {
+        loom_host_redraw()
+        return runtime.handle(name, arguments)
     }
 
     func count(_ slot: String) -> Int { runtime.value(of: slot)?.asList?.count ?? 0 }
@@ -122,18 +173,27 @@ final class Screen: LoomRuntimeDelegate {
         background = palette.ink(.token("background"), "background")
     }
 
+    func relayout() { _ = session.layout(in: size) }
+
+    func natural(within width: CGFloat = .infinity) -> CGSize { session.engine.size(session.layout(in: size), CGSize(width: width, height: .infinity)) }
+
+    func area(_ e: Element) -> CGRect { window(e).bounds(CGRect(origin: .zero, size: e.frame.size)) }
+
     private func open() -> LoomLayoutSession {
+        _ = Slide.library
         let images = images, clock = clock
         let made = LoomLayoutSession(document: document, state: state, measurer: type, environment: environment, libraries: libraries, trust: .app, visibleRowsOnly: true,
                                      imageSizes: { images.size($0) })
         made.engine.rightToLeft = rightToLeft
         made.runtime.actionTimerClock = { kind, seconds, fire in clock.timer(kind, seconds, fire) }
         made.runtime.delegate = self
+        made.updated = { [painter] in painter.motions.note($0) }
         made.runtime.activateSources()
         return made
     }
 
     func loomRuntime(_ runtime: LoomRuntime, emitted name: String, args: [Value]) {
+        if name == "play", let media = args.first?.text { painter.play(media, at: clock.now) }
         if let emitted, emitted(name, args) { return }
         Log.note("event \(name)(\(args.map(\.text).joined(separator: ", ")))")
     }
@@ -141,20 +201,37 @@ final class Screen: LoomRuntimeDelegate {
     func loomRuntimeNeedsFlush(_ runtime: LoomRuntime) { loom_host_redraw() }
     func loomRuntimeWillScheduleActions(_ runtime: LoomRuntime) {}
 
-    func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas()) {
-        if size != self.size || !shown { resized?(size) }
+    private func stale(_ size: CGSize, at time: Double) -> Bool {
+        !shown || dressed || size != self.size || !updates.isEmpty || !calls.isEmpty || runtime.hasPendingChanges
+            || clock.next.map { $0 <= time } == true || nested.values.contains { $0.stale($0.size, at: time) }
+    }
+
+    func frame(_ size: CGSize, scale: Double, time: Double, on canvas: Canvas = Canvas(), seen: Bool = true) {
+        painter.motions.hold(at: time, landing: size != self.size || !shown || dressed)
+        dressed = false
+        if size != self.size || !shown {
+            resized?(size)
+            for (key, length) in [("widthState", size.width), ("heightState", size.height)] {
+                if let name = document.meta[key]?.asString { updates[name] = .double(Double(length)) }
+            }
+        }
         self.size = size
         shown = true
         nested = [:]
-        painter.embed = embedded.map { find in { [weak self] name, canvas, rect, radii in
+        painter.embed = embedded.map { find in { [weak self] name, canvas, rect, radii, inView in
             guard let self, let child = find(name) else { return false }
             self.nested[name] = child
             child.parent = self
             child.placement = Affine.translation(Double(rect.minX), Double(rect.minY)).then(canvas.t)
+            guard seen && inView || child.stale(rect.size, at: time) else {
+                if let due = child.clock.next { loom_host_wake(max(0, due - time)) }
+                return true
+            }
             canvas.clipping(rect, radii) { inner in
                 var inner = inner
                 inner.t = child.placement
-                child.frame(rect.size, scale: scale, time: time, on: inner)
+                child.painter.window = self.painter.window ?? size
+                child.frame(rect.size, scale: scale, time: time, on: inner, seen: seen && inView)
             }
             return true
         } }
@@ -163,14 +240,19 @@ final class Screen: LoomRuntimeDelegate {
         session.engine.scale = CGFloat(scale)
         for (name, value) in updates { runtime.set(name, value) }
         updates = [:]
+        for call in calls { runtime.handle(call.name, call.arguments) }
+        calls = []
         let rowGeneration = session.rowGeneration
         session.keptElements = [painter.field?.element, painter.selection?.element, pinched, painter.pressed, drag, hoverTarget].compactMap { $0 } + dropTargets
         var root = session.layout(in: size)
+        if pad(root) { root = session.layout(in: size) }
         for _ in 0..<4 {
             let appeared = appear(root), measured = measure()
             guard appeared || measured else { break }
             root = session.layout(in: size)
         }
+        if glide(at: time) { root = session.layout(in: size) }
+        if follow(root) { root = session.layout(in: size) }
         if let pointer, session.rowGeneration != rowGeneration { hover(pointer) }
         if let selection = painter.selection {
             let e = selection.element
@@ -183,17 +265,23 @@ final class Screen: LoomRuntimeDelegate {
                 onFieldSync?(field, false)
             }
         }
-        painter.time = time
+        (painter.time, painter.scale) = (time, scale)
+        painter.tabs?.sync(runtime, at: time, place: place)
         let wake = painter.paint(root, size: size, background: background, on: canvas)
+        painted += 1
         if parent == nil, let tip = tooltip { painter.paint(tooltip: tip.text, at: tip.at, in: size, on: canvas) }
         if hoveredChild == nil, pointer != nil { cursor() }
         publish()
         if parent == nil { describe() }
         let due = clock.next.map { max(0, $0 - time) }
-        if let next = [wake, due].compactMap({ $0 }).min() { loom_host_wake(next) }
+        awaited = [seen ? wake : nil, due, slide.active ? 1.0 / 60 : nil].compactMap { $0 }.min()
+        if let awaited { loom_host_wake(awaited) }
     }
 
     private func appear(_ root: Element) -> Bool {
+        let state = [painter.motions.notes, session.rowGeneration]
+        guard state != walked else { return false }
+        walked = state
         var found: [(Element, Int32)] = []
         var present: [ObjectIdentifier: Element] = [:]
         root.forEachDescendant { e in
@@ -236,7 +324,7 @@ final class Screen: LoomRuntimeDelegate {
         return changed
     }
 
-    private func number(_ v: CGFloat) -> Value { v == v.rounded() && abs(v) < 1e15 ? .int(Int(v)) : .double(Double(v)) }
+    private func number(_ v: CGFloat) -> Value { v == v.rounded() && Double(abs(v)) < min(1e15, LoomWholeNumbers.limit) ? .int(Int(v)) : .double(Double(v)) }
 
     private func place(_ e: Element) -> CGPoint {
         var p = e.frame.origin
@@ -247,6 +335,17 @@ final class Screen: LoomRuntimeDelegate {
             parent = x.layoutParent
         }
         return p
+    }
+
+    private typealias Place = (element: Element, local: CGPoint)
+
+    private func trail(_ p: CGPoint) -> [Place] {
+        var found: [Place] = []
+        _ = hit(runtime.root, p) { e, local in
+            found.append((e, local))
+            return false
+        }
+        return found
     }
 
     private func isBusy(_ e: Element) -> Bool { runtime.hasBusy && e.isInBusySubtree }
@@ -263,6 +362,7 @@ final class Screen: LoomRuntimeDelegate {
             for c in Painter.children(e).reversed() { if let found = hit(c, p, match) { return found } }
             return nil
         }
+        if !e.touched, let reach = (e.renderObject as? Shown)?.reach, !reach.contains(CGPoint(x: p.x - e.frame.minX, y: p.y - e.frame.minY)) { return nil }
         guard let back = Painter.pose(e).inverse else { return nil }
         let local = back.apply(p)
         let inside = CGRect(origin: .zero, size: e.frame.size).contains(local)
@@ -337,11 +437,11 @@ final class Screen: LoomRuntimeDelegate {
 
     private func hover(_ p: CGPoint?) {
         pointer = p
-        tooltips.aim(at: p.flatMap { painter.pressed == nil ? hit($0, { !$0.style.tooltip.isEmpty })?.element : nil }, p)
-        painter.hovered = p.flatMap { hit($0, { !$0.kind.isTransparent })?.element }
-        let found = p.flatMap { point in
-            runtime.hoverHandlers ? hit(point) { $0.style.onHover != nil && !$0.style.disabled } : nil
-        }
+        let trail = p.map(trail) ?? []
+        func first(_ match: (Element) -> Bool) -> Place? { trail.first { match($0.element) }.flatMap { isBusy($0.element) ? nil : $0 } }
+        tooltips.aim(at: painter.pressed == nil ? first { !$0.style.tooltip.isEmpty }?.element : nil, p)
+        painter.hovered = first { !$0.kind.isTransparent }?.element
+        let found = runtime.hoverHandlers ? first { $0.style.onHover != nil && !$0.style.disabled } : nil
         func arguments(_ on: Bool, _ e: Element, _ at: CGPoint?) -> [Value] {
             guard e.style.hoverPoint else { return [.bool(on)] }
             return [.bool(on), .double(Double(at?.x ?? 0)), .double(Double(at?.y ?? 0))]
@@ -358,7 +458,12 @@ final class Screen: LoomRuntimeDelegate {
 
     private func child(_ p: CGPoint) -> Screen? {
         guard !nested.isEmpty else { return nil }
-        return hit(p) { Self.interactive($0) || ($0.kind == .media && self.nested[Painter.source($0)] != nil) }.flatMap { nested[Painter.source($0.element)] }
+        return hit(p) { Self.interactive($0) || self.embeds($0, at: p) }.flatMap { nested[Painter.source($0.element)] }
+    }
+
+    func embeds(_ e: Element, at p: CGPoint) -> Bool {
+        guard e.kind == .media, let child = nested[Painter.source(e)] else { return false }
+        return child.claims(child.local(p))
     }
 
     private func local(_ p: CGPoint) -> CGPoint { placement.inverse?.apply(parent?.placement.apply(p) ?? p) ?? p }
@@ -380,6 +485,7 @@ final class Screen: LoomRuntimeDelegate {
         }
         hoveredChild?.exit()
         hoveredChild = nil
+        if held, painter.tabs?.move(p, runtime, at: clock.now) == true { return hover(p) }
         if held, let e = drag { slide(e, p) }
         if held, selecting, let field = painter.field, let e = field.element {
             field.place(spot(e, field, p), extending: true)
@@ -400,7 +506,7 @@ final class Screen: LoomRuntimeDelegate {
 
     var tooltip: (text: String, at: CGPoint)? {
         if let tip = tooltips.current(in: runtime.root) { return (tip.text, placement.apply(tip.at)) }
-        return nested.values.lazy.compactMap(\.tooltip).first
+        return nested.values.lazy.compactMap { $0.tooltip }.first
     }
 
     private func hideTooltips() {
@@ -436,6 +542,7 @@ final class Screen: LoomRuntimeDelegate {
         guard button == 0 else { return }
         release(at: last)
         pressStart = p
+        if painter.tabs?.down(p, runtime, at: clock.now) == true { return focus(nil) }
         if select(p, clicks: clicks, extending: modifiers & 1 != 0) { return focus(nil) }
         guard let (e, local) = hit(p, Self.interactive) else {
             focus(nil)
@@ -445,6 +552,11 @@ final class Screen: LoomRuntimeDelegate {
         if Field.takes(e) {
             focus(e, notify: false)
             if let field = painter.field {
+                if e.kind == .tokenField, let local = window(e).inverse?.apply(p), let chip = Tokens(e, type, width: e.frame.width).chip(at: local) {
+                    if chip.cross.insetBy(dx: -4, dy: -4).contains(local) { drop(chip.id, from: e) } else { field.chip = chip.id }
+                    return onFieldSync?(field, true) ?? ()
+                }
+                field.chip = nil
                 settle(field)
                 let spot = spot(e, field, p), at = spot.offset
                 if clicks == 2 {
@@ -493,6 +605,7 @@ final class Screen: LoomRuntimeDelegate {
         drag = nil
         loom_host_redraw()
         guard button == 0 else { return }
+        if painter.tabs?.up(p, runtime, at: clock.now) == true { return }
         let pressed = painter.pressed
         painter.pressed = nil
         release(at: p)
@@ -530,13 +643,18 @@ final class Screen: LoomRuntimeDelegate {
 
     var selectedText: String? {
         if let selection = painter.selection, !selection.range.isEmpty { return selection.selected }
-        return nested.values.lazy.compactMap(\.selectedText).first
+        return nested.values.lazy.compactMap { $0.selectedText }.first
     }
 
     private func release(at p: CGPoint) {
         guard let e = pressing else { return }
         pressing = nil
         press(e, false, at: p)
+    }
+
+    private func drop(_ id: Int, from e: Element) {
+        guard let action = e.style.onRemove else { return }
+        runtime.perform(action: action, on: e, arguments: [.int(id)], directInput: true)
     }
 
     private func press(_ e: Element, _ pressed: Bool, at p: CGPoint) {
@@ -625,22 +743,32 @@ final class Screen: LoomRuntimeDelegate {
         loom_host_redraw()
     }
 
+    private func rolls(_ p: CGPoint) -> Bool {
+        if let child = child(p), child.rolls(child.local(p)) { return true }
+        return trail(p).contains { Self.rolls($0.element) }
+    }
+
+    private static func rolls(_ e: Element) -> Bool {
+        e.style.onScroll != nil && !e.style.disabled || e.kind == .scroll && e.maxScrollOffset > 0 || e.kind == .hscroll && e.contentSize.width > e.frame.width
+    }
+
     func scroll(_ p: CGPoint, dx: Double, dy: Double, precise: Bool) {
         tooltips.dismiss()
-        if let child = child(p) { return child.scroll(child.local(p), dx: dx, dy: dy, precise: precise) }
-        if let (e, local) = hit(runtime.root, p, { e, _ in e.style.onScroll != nil && !e.style.disabled }), let action = e.style.onScroll {
+        let trail = trail(p)
+        if let child = child(p), child.rolls(child.local(p)) || !trail.contains(where: { Self.rolls($0.element) }) { return child.scroll(child.local(p), dx: dx, dy: dy, precise: precise) }
+        if let (e, local) = trail.first(where: { $0.element.style.onScroll != nil && !$0.element.style.disabled }), let action = e.style.onScroll {
             runtime.perform(action: action, on: e, arguments: [.double(dx), .double(dy), .string("changed"), .bool(false), .double(Double(local.x)), .double(Double(local.y)), .double(clock.now), .bool(precise), Self.modifiers(0), .bool(false), .string("")])
         }
         var targets: [ScrollTarget] = []
         var elements: [String: Element] = [:]
-        var node = hit(runtime.root, p) { e, _ in e.kind == .scroll || e.kind == .hscroll }?.element
+        var node = trail.first { $0.element.kind == .scroll || $0.element.kind == .hscroll }?.element
         while let e = node {
             if e.kind == .scroll {
-                let id = String(describing: ObjectIdentifier(e))
+                let id = String(UInt(bitPattern: ObjectIdentifier(e)))
                 targets.append(ScrollTarget(id: id, axis: .vertical, offset: Double(e.scrollOffset.y), maxOffset: Double(max(0, e.maxScrollOffset))))
                 elements[id] = e
             } else if e.kind == .hscroll {
-                let id = String(describing: ObjectIdentifier(e))
+                let id = String(UInt(bitPattern: ObjectIdentifier(e)))
                 var target = ScrollTarget(id: id, axis: .horizontal, offset: Double(e.scrollOffset.x), maxOffset: Double(max(0, e.contentSize.width - e.frame.width)))
                 target.mapsVerticalWheel = !e.isPager && !e.style.stripWheel
                 targets.append(target)
@@ -651,13 +779,19 @@ final class Screen: LoomRuntimeDelegate {
         let editor = painter.field.flatMap { field in
             field.element.flatMap { e -> (field: Field, id: String, overflow: Double)? in
                 guard Field.multiline(e), hit(p, Field.takes)?.element === e else { return nil }
-                return (field, String(describing: ObjectIdentifier(e)), FieldLayout(e, type, field: field, texts: painter.texts).overflow)
+                return (field, String(UInt(bitPattern: ObjectIdentifier(e))), FieldLayout(e, type, field: field, texts: painter.texts).overflow)
             }
         }
         if let editor, editor.overflow > 0 {
             targets.insert(ScrollTarget(id: editor.id, axis: .vertical, offset: min(editor.field.scroll, editor.overflow), maxOffset: editor.overflow), at: 0)
         }
+        slide.stop()
+        if precise { painter.stretch.turn(-dy, at: clock.now) }
+        let dy = -painter.stretch.give(-dy, at: clock.now)
         let result = scrollRouter.route(chain: targets, dx: dx, dy: dy, precise: precise, time: clock.now)
+        if precise, result.lockedAxis == .vertical, abs(result.unconsumed) > 0.01, let target = targets.last(where: { $0.axis == .vertical && $0.maxOffset > 0 }), let e = elements[target.id] {
+            painter.stretch.pull(e, by: result.unconsumed, at: clock.now)
+        }
         for step in result.steps {
             if let editor, step.targetID == editor.id {
                 editor.field.scroll = step.newOffset
@@ -704,28 +838,38 @@ final class Screen: LoomRuntimeDelegate {
 
     private func more(_ scroll: Element) {
         let withinThreshold = scroll.maxScrollOffset - scroll.scrollOffset.y < 400
-        scroll.forEachDescendant { e in
-            guard let fields = e.style.loadMore.fields else { return }
+        for e in loaders(scroll) {
+            guard let fields = e.style.loadMore.fields else { continue }
             let id = ObjectIdentifier(e)
             let loading = fields["loading"]?.isTruthy == true
             let enabled = fields["enabled"]?.isTruthy != false
             if !withinThreshold || !enabled {
-                self.requestedMore.remove(id)
-                return
+                requestedMore.remove(id)
+                continue
             }
             guard ScrollRouter.loadMoreNeeded(
                 offset: Double(scroll.scrollOffset.y),
                 maxOffset: Double(scroll.maxScrollOffset),
                 threshold: 400,
-                alreadyRequested: self.requestedMore.contains(id),
+                alreadyRequested: requestedMore.contains(id),
                 loading: loading
-            ) else { return }
-            self.requestedMore.insert(id)
-            _ = self.runtime.handle("loadMore", [fields["id"] ?? .string("list")])
+            ) else { continue }
+            requestedMore.insert(id)
+            _ = runtime.handle("loadMore", [fields["id"] ?? .string("list")])
         }
     }
 
-    private func window(_ e: Element) -> Affine {
+    private func loaders(_ scroll: Element) -> [Element] {
+        let state = [painter.motions.notes, session.rowGeneration], id = ObjectIdentifier(scroll)
+        if waiting.state != state { waiting = (state, [:]) }
+        if let known = waiting.found[id] { return known }
+        var found: [Element] = []
+        scroll.forEachDescendant { if $0.style.loadMore.fields != nil { found.append($0) } }
+        waiting.found[id] = found
+        return found
+    }
+
+    func window(_ e: Element) -> Affine {
         var pose = Painter.pose(e), parent = e.parent
         while let x = parent {
             if x.kind.isScroll { pose = pose.then(.translation(-Double(x.scrollOffset.x), -Double(x.scrollOffset.y))) }
@@ -849,7 +993,7 @@ final class Screen: LoomRuntimeDelegate {
     }
 
     @discardableResult
-    func focus(on key: String, selectAll: Bool = false) -> Bool {
+    func focus(on key: String, selectAll: Bool = false, atEnd: Bool = false) -> Bool {
         guard let e = input(key), !e.style.disabled else { return false }
         if painter.field?.element !== e {
             var top = self
@@ -857,7 +1001,7 @@ final class Screen: LoomRuntimeDelegate {
             top.blur()
             focus(e)
         }
-        if selectAll, let field = painter.field { edited(field) { $0.select(0..<$0.length) } }
+        if selectAll || atEnd, let field = painter.field { edited(field) { $0.select((selectAll ? 0 : $0.length)..<$0.length) } }
         return true
     }
 
@@ -970,7 +1114,7 @@ final class Screen: LoomRuntimeDelegate {
             return
         }
         let width = Double(layout.area.width), x = Double(layout.caret(field.edit.caret).minX) - layout.left
-        field.shift = max(0, min(max(0, Double(layout.block.size.width) + 2 - width), x < field.shift ? x : max(field.shift, x + 2 - width)))
+        field.shift = max(0, min(layout.hidden, x < field.shift ? x : max(field.shift, x + 2 - width)))
     }
 
     private func publish() {
@@ -1091,6 +1235,11 @@ final class Screen: LoomRuntimeDelegate {
                 return
             }
             if e.style.lineLimit > 1 { edited(field) { $0.replace(with: "\n") } }
+        case "backspace" where e.kind == .tokenField && selection == 0..<0 && !Tokens(e, type, width: e.frame.width).chips.isEmpty:
+            let ids = Tokens(e, type, width: e.frame.width).chips.map(\.id)
+            guard let chosen = field.chip, let at = ids.firstIndex(of: chosen) else { return field.chip = ids.last }
+            field.chip = ids.indices.contains(at + 1) ? ids[at + 1] : nil
+            drop(chosen, from: e)
         case "backspace": edited(field) { $0.replace(selection.isEmpty ? left()..<edit.caret : selection, with: "") }
         case "delete": edited(field) { $0.replace(selection.isEmpty ? edit.caret..<right() : selection, with: "") }
         case "left": move(steps ? left() : selection.lowerBound)

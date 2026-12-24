@@ -1134,7 +1134,7 @@ public enum VM {
     }
 
     static func toInt(_ d: Double) -> Value {
-        guard d.isFinite, abs(d) < 9.2e18 else { return .double(d) }
+        guard d.isFinite, abs(d) < LoomWholeNumbers.limit else { return .double(d) }
         return .int(Int(d))
     }
 
@@ -1600,6 +1600,7 @@ public enum VM {
         case .trim: return LoomText.trim(a0)
         case .isEmpty: return .bool(!a0.isTruthy)
         case .hex:
+            if case let .double(d) = a0, Swift.abs(d) < 9_007_199_254_740_992 { return .string(String(Int64(d), radix: 16)) }
             let i = a0.asInt ?? 0
             return .string(String(i, radix: 16))
         case .compact:
@@ -1655,11 +1656,11 @@ public enum VM {
             return r.isFinite ? .double(r) : .null
         case .random:
             (env as? LoomSeedObserver)?.seed(a0.asInt ?? 0)
-            var z = UInt64(bitPattern: Int64(a0.asInt ?? 0)) &+ 0x9E3779B97F4A7C15
+            var z = UInt64(bitPattern: LoomWholeNumbers.truncated(a0) ?? 0) &+ 0x9E3779B97F4A7C15
             z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
             z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
             z ^= z >> 31
-            let unit = Double(z >> 11) / Double(1 << 53)
+            let unit = Double(z >> 11) / LoomWholeNumbers.unitFractions
             if let n = a1.asInt, args.count > 1, n > 0 { return .int(Int(unit * Double(n))) }
             return .double(unit)
         default: return standardCall(fn, args, env)

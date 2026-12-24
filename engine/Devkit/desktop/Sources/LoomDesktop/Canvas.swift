@@ -53,6 +53,8 @@ struct Canvas {
     var t = Affine()
     var alpha = 1.0
     var clip: (rect: CGRect, radii: Radii)?
+    var trim: Trim?
+    var rows = false
 
     private func rounded(_ rect: CGRect, _ radii: Radii) -> (CGRect, Radii) {
         guard let clip, !clip.radii.isZero else { return (rect, radii) }

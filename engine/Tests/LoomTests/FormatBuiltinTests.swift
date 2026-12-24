@@ -255,7 +255,7 @@ final class FormatBuiltinTests: XCTestCase {
     func testFormatUnitsShiftsTheDecimalPointExactly() throws {
         var generator = Generator(state: 5)
         for _ in 0 ..< 400 {
-            let magnitude = Int64(generator.next(1 << 30)) << Int64(generator.next(32)) | Int64(generator.next(1000))
+            let magnitude = Int64(generator.next(1 << 30)) << Int64(generator.next(hasExactWideIntegers ? 32 : 23)) | Int64(generator.next(1000))
             let value = generator.next(2) == 0 ? magnitude : -magnitude
             let places = generator.next(10)
             let expected = reference(value, decimal: ".", grouping: ",", maxFraction: places)
@@ -263,8 +263,8 @@ final class FormatBuiltinTests: XCTestCase {
             XCTAssertEqual(try eval("formatUnits(parseInt(\"\(value)\"), 9, \(shown))", locale: "en_US").asString, expected, "\(value) \(places)")
             XCTAssertEqual(try eval("formatUnits(\"\(value)\", 9, \(shown), 0, \".\", \",\")").asString, expected, "\(value) \(places)")
         }
-        XCTAssertEqual(try eval("formatUnits(parseInt(\"1234567890123456789\"), 9, 2)", locale: "en_US"), .string("1,234,567,890.12"))
-        XCTAssertEqual(try eval("formatUnits(parseInt(\"9223372036854775807\"), 9)", locale: "en_US"), .string("9,223,372,036.854775807"))
+        if hasExactWideIntegers { XCTAssertEqual(try eval("formatUnits(parseInt(\"1234567890123456789\"), 9, 2)", locale: "en_US"), .string("1,234,567,890.12")) }
+        if hasExactWideIntegers { XCTAssertEqual(try eval("formatUnits(parseInt(\"9223372036854775807\"), 9)", locale: "en_US"), .string("9,223,372,036.854775807")) }
         XCTAssertEqual(try eval("formatUnits(\"123456789012345678901234567890\", 9, 3)", locale: "en_US"), .string("123,456,789,012,345,678,901.234"))
         XCTAssertEqual(try eval("formatUnits(1500000000, 9, 9, 2)", locale: "en_US"), .string("1.50"))
         XCTAssertEqual(try eval("formatUnits(1500000000, 9, 9, 0, \",\", \" \")", locale: "en_US"), .string("1,5"))
@@ -278,8 +278,8 @@ final class FormatBuiltinTests: XCTestCase {
         XCTAssertEqual(try eval("formatUnits(nil, 2)"), .null)
         XCTAssertEqual(try eval("formatUnits(1, 31)"), .null)
         XCTAssertEqual(try eval("formatUnits(1.5, 2)"), .null)
-        XCTAssertEqual(try eval("str(parseInt(\"1234567890123456789\"))"), .string("1234567890123456789"))
-        XCTAssertEqual(try eval("(parseInt(\"1234567890123456789\") % 1000000000)"), .int(123_456_789))
+        if hasExactWideIntegers { XCTAssertEqual(try eval("str(parseInt(\"1234567890123456789\"))"), .string("1234567890123456789")) }
+        if hasExactWideIntegers { XCTAssertEqual(try eval("(parseInt(\"1234567890123456789\") % 1000000000)"), .int(123_456_789)) }
     }
 
     private func integerIsDust(_ value: Int64, _ places: Int) -> Bool {

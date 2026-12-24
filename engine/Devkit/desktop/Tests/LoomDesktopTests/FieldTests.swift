@@ -31,6 +31,18 @@ final class FieldTests: XCTestCase {
         XCTAssertEqual(field.edit.text, "ab")
     }
 
+    func testCaretFollowsTextLengthenedByItsAction() throws {
+        let (session, field) = try open("""
+        state phone = ""
+        VStack { TextField("Phone", text: $phone).onChange { if phone == "4420" { phone = "+44 20" } } }
+        """)
+        type("4420", into: field, session)
+        XCTAssertEqual(field.edit.text, "+44 20")
+        XCTAssertEqual(field.edit.caret, 6)
+        type("7", into: field, session)
+        XCTAssertEqual(field.edit.text, "+44 207")
+    }
+
     func testBoundFieldShowsAValueRestoredByItsAction() throws {
         let (session, field) = try open("""
         state code = ""
@@ -39,5 +51,30 @@ final class FieldTests: XCTestCase {
         type("123", into: field, session)
         type("4", into: field, session)
         XCTAssertEqual(field.edit.text, "123")
+    }
+
+    private func left(_ text: String, shift: Double, width: CGFloat) throws -> Double {
+        let (session, field) = try open("""
+        state line = "\(text)"
+        VStack { TextField("Write a message", text: $line).background("#00000000").fillWidth() }
+        """)
+        _ = session.layout(in: CGSize(width: width, height: 100))
+        _ = field.sync()
+        field.shift = shift
+        let type = try Typesetter(palette: Palette(file: nil, name: "Day"), images: Images(icons: nil, media: nil))
+        let layout = FieldLayout(try XCTUnwrap(field.element), type, field: field, texts: FieldTexts())
+        return layout.left - Double(layout.area.minX)
+    }
+
+    func testHintNeverMovesAside() throws {
+        XCTAssertEqual(try left("", shift: 2, width: 300), 0)
+        XCTAssertEqual(try left("", shift: 2, width: 20), 0)
+    }
+
+    func testTextComesBackWhenTheFieldGrows() throws {
+        let long = String(repeating: "long words ", count: 12)
+        XCTAssertEqual(try left(long, shift: 30, width: 200), -30)
+        XCTAssertEqual(try left(long, shift: 30, width: 4000), 0)
+        XCTAssertEqual(try left("short", shift: 30, width: 300), 0)
     }
 }

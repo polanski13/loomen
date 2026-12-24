@@ -225,7 +225,7 @@ public final class LoomMarkdownTemplate {
             guard range.length > 0, remaining > 0 else { return }
             let text = NSMutableString(string: source.substring(with: range))
             substitute(in: text, limit: remaining) { text.replaceCharacters(in: $0, with: $1) }
-            let bounded = String(decoding: (text as String).utf16.prefix(remaining), as: UTF16.self)
+            let bounded = String(decoding: String(text).utf16.prefix(remaining), as: UTF16.self)
             remaining -= bounded.utf16.count
             runs.append(.record(["text": .string(bounded), "bold": .bool(bold)]))
         }
@@ -247,10 +247,10 @@ public final class LoomMarkdownTemplate {
     public func substituted(_ text: String) -> String {
         let result = NSMutableString(string: text)
         substitute(in: result, limit: 400_000) { result.replaceCharacters(in: $0, with: $1) }
-        return result as String
+        return String(result)
     }
 
-    private func substitute(in text: NSString, limit: Int, replace: (NSRange, String) -> Void) {
+    private func substitute(in text: NSMutableString, limit: Int, replace: (NSRange, String) -> Void) {
         for (marker, value) in values {
             var end = text.length
             while end > 0 {

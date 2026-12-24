@@ -72,36 +72,31 @@ struct Face: Hashable {
 }
 
 struct Palette {
-    private struct Entry: Decodable {
-        struct Font: Decodable {
-            let size: Double
-            let weight: String
-
-            init(from decoder: Decoder) throws {
-                var values = try decoder.unkeyedContainer()
-                size = try values.decode(Double.self)
-                weight = try values.decode(String.self)
-            }
-        }
-
+    private struct Entry {
         let colors: [String: String]
-        let fonts: [String: Font]
+        let fonts: [String: (size: Double, weight: String)]
         let isDark: Bool
-    }
 
-    private struct Slot: Decodable {
-        let entry: Entry?
-
-        init(from decoder: Decoder) throws {
-            entry = try? decoder.container(keyedBy: Key.self).contains(Key(stringValue: "colors")) == true ? Entry(from: decoder) : nil
+        init?(_ value: Value) {
+            guard let fields = value.fields, let colors = fields["colors"]?.fields, let fonts = fields["fonts"]?.fields, let isDark = fields["isDark"]?.asFlag else { return nil }
+            self.colors = colors.compactMapValues(\.asString)
+            self.fonts = fonts.compactMapValues { font in
+                guard let pair = font.asList, pair.count == 2, let size = pair[0].asDouble, let weight = pair[1].asString else { return nil }
+                return (size, weight)
+            }
+            self.isDark = isDark
         }
 
-        struct Key: CodingKey {
-            let stringValue: String
-            let intValue: Int? = nil
-
-            init(stringValue: String) { self.stringValue = stringValue }
-            init?(intValue _: Int) { nil }
+        init?(_ text: ArraySlice<UInt8>) {
+            var colors: [String: String] = [:], fonts: [String: (size: Double, weight: String)] = [:]
+            let lines = Table.parts(text, 10)
+            colors.reserveCapacity(lines.count)
+            for line in lines.dropFirst() {
+                let parts = Table.parts(line, 9)
+                guard parts.count > 1 else { return nil }
+                if parts.count == 2 { colors[Table.text(parts[0])] = Table.text(parts[1]) } else if let size = Double(Table.text(parts[1])) { fonts[Table.text(parts[0])] = (size, Table.text(parts[2])) }
+            }
+            (self.colors, self.fonts, isDark) = (colors, fonts, lines.first?.first == 49)
         }
     }
 
@@ -130,9 +125,21 @@ struct Palette {
         ("filledButton", "accent"), ("accentHighlight", "accent"), ("filledButtonHover", "accentHighlight"), ("filledButtonText", "accentText"),
     ]
 
+    private static var shelf = Shelf<Palette>()
+
     init(file: URL?, name: String) throws {
-        let entries = try file.map { try JSONDecoder().decode([String: Slot].self, from: Data(contentsOf: $0)).compactMapValues(\.entry) } ?? [:]
-        let entry = entries[name]
+        self = try file.map { file in try Self.shelf.take(file.appendingPathComponent(name)) { try Palette(read: file, name: name) } } ?? Palette(read: nil, name: name)
+    }
+
+    private init(read file: URL?, name: String) throws {
+        var entries: [String: Entry] = [:], entry: Entry?
+        if let file {
+            #if LOOM_PLAYER
+            entry = try Table(beside: file)?.bytes(name).flatMap(Entry.init)
+            #endif
+            if entry == nil { entries = try Value.file(file).compactMapValues(Entry.init) }
+        }
+        entry = entry ?? entries[name]
         if entry == nil, let file { throw Failure("no theme \(name) in \(file.path); available: \(entries.keys.sorted().joined(separator: ", "))") }
         let dark = entry?.isDark ?? (name == "Night" || name == "dark")
         isDark = dark
@@ -189,7 +196,7 @@ struct Palette {
     private static let medium = 500.0
     #endif
 
-    #if os(macOS)
+    #if os(macOS) || os(WASI)
     static let monospaced = "Menlo"
     static let serif = "Times New Roman"
     static let rounded = ".AppleSystemUIFontRounded"

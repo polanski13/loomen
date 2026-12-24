@@ -21,8 +21,8 @@ final class IntegerOrderingTests: XCTestCase {
         let expression = Expr(code: [.slot(0), .slot(1), .call(.pow, 2)])
         let kernel = try XCTUnwrap(Kernel.build(0, [expression]))
         let cases: [(Int, Int, Value)] = [
-            (10, 18, .int(1_000_000_000_000_000_000)), (3, 39, .int(4_052_555_153_018_976_267)), (-3, 39, .int(-4_052_555_153_018_976_267)),
-            (2, 62, .int(1 << 62)), (-2, 63, .int(.min)), (2, 63, .double(9_223_372_036_854_775_808)), (.min, 1, .int(.min)),
+            (10, 18, wide(1_000_000_000_000_000_000)), (3, 39, wide(4_052_555_153_018_976_267)), (-3, 39, wide(-4_052_555_153_018_976_267)),
+            (2, 62, wide(1 << 62)), (-2, 63, wide(.min)), (2, 63, .double(9_223_372_036_854_775_808)), (.min, 1, .int(.min)),
             (0, 0, .int(1)), (1, .max, .int(1)), (-1, .max, .int(-1)), (0, .max, .int(0)), (2, -1, .double(0.5)), (0, -1, .null)
         ]
         for (base, exponent, expected) in cases {
@@ -37,7 +37,7 @@ final class IntegerOrderingTests: XCTestCase {
         let negation = Expr(code: [.slot(0), .unary(.neg)])
         let floored = Expr(code: [.slot(0), .unary(.neg), .call(.floor, 1)])
         let cases: [(Int, Value)] = [
-            (.min, .double(9_223_372_036_854_775_808)), (.min + 1, .int(.max)), (.max, .int(-.max)), (-1, .int(1)), (0, .int(0)),
+            (.min, .double(-Double(Int.min))), (.min + 1, .int(.max)), (.max, .int(-.max)), (-1, .int(1)), (0, .int(0)),
         ]
         for expression in [negation, floored] {
             let tree = try XCTUnwrap(FastTree.build(expression.code))
@@ -56,7 +56,7 @@ final class IntegerOrderingTests: XCTestCase {
         let constant = Expr(code: [.push(.int(.min)), .unary(.neg)])
         var steps = 0
         let folded = try XCTUnwrap(Kernel.build(0, [constant]))
-        XCTAssertEqual(folded.run([], ValueBuffer([]), nil, [constant], &steps), .double(9_223_372_036_854_775_808))
+        XCTAssertEqual(folded.run([], ValueBuffer([]), nil, [constant], &steps), .double(-Double(Int.min)))
     }
 
     func testRoundingPreservesExactIntegerInputs() {
@@ -165,6 +165,7 @@ final class IntegerOrderingTests: XCTestCase {
     }
 
     func testOrderingAndSelectionOfLargeIdentifiers() throws {
+        try XCTSkipUnless(hasExactWideIntegers, "neighbours above 2^53 are one number")
         let doc = try LoomCompiler.compile("""
         state output = nil
         on run(ids, rows) {
@@ -173,8 +174,8 @@ final class IntegerOrderingTests: XCTestCase {
         Text("")
         """)
         let runtime = LoomRuntime(document: doc, trust: .app)
-        let lo = Value.int(9_007_199_254_740_992)
-        let hi = Value.int(9_007_199_254_740_993)
+        let lo = wide(9_007_199_254_740_992)
+        let hi = wide(9_007_199_254_740_993)
         let loRow = Value.record(["id": lo, "name": .string("earlier")])
         let hiRow = Value.record(["id": hi, "name": .string("later")])
         let args: [Value] = [.list([.int(.max), .int(Int.max - 1), hi, lo, .double(9_007_199_254_740_991)]), .list([hiRow, loRow])]
@@ -198,12 +199,12 @@ final class IntegerOrderingTests: XCTestCase {
         let handler = try XCTUnwrap(doc.handlers.first(where: { $0.name == "run" }))
         guard case let .set(_, index)? = doc.actions[Int(handler.action)].ops.first else { return XCTFail("Expected a state assignment") }
         let kernel = try XCTUnwrap(Kernel.build(Int(index), doc.exprs))
-        let large = 9_007_199_254_740_992
+        let large = Int(clamping: 9_007_199_254_740_992 as Int64) - (hasExactWideIntegers ? 0 : 1)
         let pairs: [(Value, Value)] = [
             (.int(large), .int(large + 1)),
             (.double(Double(large)), .int(large + 1)),
             (.int(-large - 1), .double(Double(-large))),
-            (.int(.max), .double(Double(Int.max))),
+            (.int(.max), .double(Double(Int.max) + (hasExactWideIntegers ? 0 : 1))),
             (.int(.min), .int(Int.min + 1)),
             (.int(-2), .double(-1.5)),
             (.double(1.5), .int(2)),
