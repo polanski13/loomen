@@ -102,6 +102,8 @@ final class Tabs {
         _ = runtime.handle("tabPreview", [.int(next), .bool(animated)])
     }
 
+    func covers(_ p: CGPoint) -> Bool { group.map { CGRect(origin: origin, size: $0.frame.size).contains(p) } ?? false }
+
     func down(_ p: CGPoint, _ runtime: LoomRuntime, at time: Double) -> Bool {
         guard let group else { return false }
         let local = CGPoint(x: p.x - origin.x, y: p.y - origin.y)

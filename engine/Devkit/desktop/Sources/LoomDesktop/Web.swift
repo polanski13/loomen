@@ -186,7 +186,9 @@ public func webMouse(_ kind: UInt32, _ x: Double, _ y: Double, _ button: UInt32,
     guard let screen = Web.screen else { return }
     let p = CGPoint(x: x, y: y)
     switch kind {
-    case 0: screen.move(p, held: button == 1)
+    case 0:
+        if button == 0, screen.touching { screen.touching = false }
+        screen.move(p, held: button == 1)
     case 1: screen.down(p, button: button, clicks: Int(clicks), modifiers: modifiers)
     case 2: screen.up(p, button: button, clicks: Int(clicks), modifiers: modifiers)
     default: screen.exit()
@@ -197,6 +199,13 @@ public func webMouse(_ kind: UInt32, _ x: Double, _ y: Double, _ button: UInt32,
 @_cdecl("loom_web_scroll")
 public func webScroll(_ x: Double, _ y: Double, _ dx: Double, _ dy: Double, _ precise: Bool) {
     Web.screen?.scroll(CGPoint(x: x, y: y), dx: dx, dy: dy, precise: precise)
+}
+
+@_expose(wasm, "loom_web_touch")
+@_cdecl("loom_web_touch")
+public func webTouch(_ kind: UInt32, _ x: Double, _ y: Double, _ dx: Double, _ dy: Double) -> UInt32 {
+    guard let screen = Web.screen, let kind = Screen.Touch(rawValue: kind) else { return 0 }
+    return screen.touch(kind, CGPoint(x: x, y: y), dx: dx, dy: dy)
 }
 
 @_expose(wasm, "loom_web_key")

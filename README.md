@@ -27,9 +27,10 @@ Done:
 
 - layout, text, pictures, vector icons, Lottie, gradients, masks
 - lists with thousands of rows, nested scrolling, rubber banding
-- springs, transitions and keyframes
+- springs, transitions, keyframes and elements that fly from one place to another (`matchedGeometry`)
 - glass, with shaders generated from Loom's own Metal source
 - scrolling: finished rows are kept as pictures and moved instead of being drawn again; glass, moving pictures and anything else that animates is drawn on top of them
+- touch: taps, drags, flicks that roll on, the pull at the edge, long holds, the phone keyboard
 
 In progress:
 
@@ -37,7 +38,8 @@ In progress:
 
 Not there yet:
 
-- Safari, Firefox and phones have not been tested, only Chrome on a Mac
+- Firefox and Android have not been tested. Chrome and Safari's engine are checked on a Mac, Safari on an iPhone only in the simulator
+- pinching with two fingers, autocorrection and word suggestions on a phone
 - selecting text with the mouse
 - screen reader support
 
@@ -73,9 +75,9 @@ The same screen, a list of 1,000 rows under a glass bar, written in Loom ([inbox
 
 | | Loomen | React |
 | --- | --- | --- |
-| Download with Brotli | 1,325 KB | **54 KB** |
-| List visible, 50 Mbps | 424 ms | **93 ms** |
-| List visible, 9 Mbps | 1,751 ms | **236 ms** |
+| Download with Brotli | 1,331 KB | **54 KB** |
+| List visible, 50 Mbps | 450 ms | **93 ms** |
+| List visible, 9 Mbps | 1,800 ms | **228 ms** |
 | Scrolling 40 rows, work per frame | 8.8 | **4.7** |
 | Scrolling 1,000 rows, work per frame | **11.0** | 13.3 |
 | Three animated dots, work per frame | 5.6 | **3.5** |
@@ -101,6 +103,8 @@ To repeat it, run `npm install` in `tools/versus`, then `node tools/versus/run.m
 | `tools/test-build.sh && node --stack-size=3900 tools/test-run.mjs` | the engine's tests inside WebAssembly |
 | `node tools/demo-page.mjs` | the demo page: tabs, keys, theme, resizing, seven window widths |
 | `node tools/demo-check.mjs` | after random scrolling, clicks and keys, every picture is the same as one drawn from nothing |
+| `node tools/demo-touch.mjs` | the demo under a finger on four phone sizes: taps, drags, flicks, edges, the slider, the field |
+| `node tools/demo-webkit.mjs` | the demo in Safari's engine: random actions and the same picture comparison |
 | `tools/twin/run.sh` | dates, numbers and text functions give the same results as Apple's Foundation |
 
 ## Changes to Loom

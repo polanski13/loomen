@@ -30,6 +30,21 @@ extension VectorContent {
         return CGRect(x: x.0, y: y.0, width: x.1 - x.0, height: y.1 - y.0)
     }
 
+    var ink: CGRect {
+        var all = CGRect.null, stack: [(end: Int, at: Affine)] = []
+        for i in nodes.indices {
+            while let last = stack.last, last.end <= i { stack.removeLast() }
+            let n = nodes[i], at = affine(n.transform).then(stack.last?.at ?? Affine())
+            if n.group {
+                stack.append((Int(n.end), at))
+            } else if let box = box(n) {
+                let edge = n.stroke.isNone ? 0 : -Double(n.strokeWidth) / 2
+                all = all.union(at.bounds(box.insetBy(dx: edge, dy: edge)))
+            }
+        }
+        return all
+    }
+
     func fit(_ size: CGSize) -> Affine {
         let v = viewBox.map { Double($0) }
         guard v.count == 4, v[2] > 0, v[3] > 0 else {

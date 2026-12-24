@@ -27,7 +27,8 @@ final class Shown {
     var dial: Dial?
     var blob: Blob?
     var pops: Pops?
-    var seen = true
+    var seen = true, replaced = false
+    var roll = (x: 0.0, y: 0.0)
     var hosts = false
     var patience = 0
     var reach: CGRect?
@@ -97,6 +98,7 @@ final class Motions {
     private var fresh: [Element] = []
     private var scrolls: [Element] = []
     private var offsets: [ObjectIdentifier: Double] = [:]
+    private var matched = Matched()
     private var tick = 0
     private(set) var time = 0.0
     private(set) var live = false
@@ -114,6 +116,7 @@ final class Motions {
         scrolls.removeAll(keepingCapacity: true)
     }
 
+    var awaiting: Bool { !matched.isEmpty }
     func land() { landing = true }
     func keep() { live = true }
 
@@ -156,7 +159,12 @@ final class Motions {
     func begin() {
         live = false
         if !explicit, structural > 0, !removed.isEmpty || changed.contains(where: { $0.dirty.contains(.children) }) { duration = structural }
-        if landing { (duration, curve, explicit) = (0, nil, false) } else { for root in removed { retire(root) } }
+        if landing {
+            (duration, curve, explicit) = (0, nil, false)
+        } else {
+            matched.collect(removed, drawn: drawn)
+            for root in removed { retire(root) }
+        }
         removed = []
         tick += 1
     }
@@ -172,6 +180,7 @@ final class Motions {
             }
         }
         (changed, fresh) = ([], [])
+        matched.clear()
         (duration, curve, explicit, landing) = (0, nil, false, false)
     }
 
@@ -188,7 +197,7 @@ final class Motions {
             shown.born = tick
             e.renderObject = shown
             fresh.append(e)
-            if known == nil, !landing, !Motions.scrolledIn(e) { appear(e, shown, in: host) }
+            if known == nil, !landing, !Motions.scrolledIn(e), !arrive(e, shown, in: host) { appear(e, shown, in: host) }
         }
         if !ghost {
             shown.host = host
@@ -265,6 +274,14 @@ final class Motions {
             if x.dirty.contains(.inserted) { inserted = true }
         }
         return false
+    }
+
+    private func arrive(_ e: Element, _ shown: Shown, in host: Shown?) -> Bool {
+        let s = e.style
+        guard !matched.isEmpty, duration > 0 || s.animation > 0, let start = matched.take(s.matchedGeometry, in: host) else { return false }
+        let curve = s.animationCurve ?? (s.animation == 0 ? Motions.timing("default", duration) : .spring(response: 0.5, bounce: 0))
+        shown.play(Track(target: .part(.frame), from: start, to: shown.look.frame, start: time, curve: curve))
+        return true
     }
 
     private func appear(_ e: Element, _ shown: Shown, in host: Shown?) {

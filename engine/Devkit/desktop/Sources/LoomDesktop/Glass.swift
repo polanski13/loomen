@@ -9,6 +9,7 @@ struct Glass {
         var clear = false
         var tint: [Double]?
         var radius = 16.0
+        var opacity = 1.0
     }
 
     struct Key: Hashable {
@@ -87,7 +88,7 @@ struct Glass {
         let recipe = MetalGlassRecipe(dark: look.dark, style: look.clear ? .clear : .regular, keyWindow: true, interacting: false, tint: tint, smoothness: 8)
         let scene = recipe.scene(canvas: key.screen, scale: key.scale, elements: [(key.frame, k)])
         guard var glass = Glass(around: scene, pad: 8) else { return nil }
-        glass.lay(scene)
+        glass.lay(scene, opacity: look.opacity)
         return glass.values
     }
 

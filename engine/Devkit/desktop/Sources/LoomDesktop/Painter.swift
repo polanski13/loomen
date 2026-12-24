@@ -30,6 +30,7 @@ final class Painter {
     var scale = 2.0 { didSet { if scale != oldValue { type.renew() } } }
     private var screen = CGSize.zero
     var window: CGSize?
+    var inks: [UInt64: CGRect] = [:]
     private var glassy = false { didSet { if glassy != oldValue { type.renew() } } }
     #if os(WASI) && !LOOM_RECORD
     private var glasses: [Glass.Key: [Float]] = [:]
@@ -81,8 +82,14 @@ final class Painter {
         func shown(_ c: Element) -> Bool { !c.style.hidden && !c.style.maskContent && e.hostsChosenAlternative(c) }
         var children = e.children
         if !children.allSatisfy(shown) { children = children.filter(shown) }
-        guard children.contains(where: { $0.style.zIndex != 0 }) else { return children }
-        return children.enumerated().sorted { ($0.element.style.zIndex, $0.offset) < ($1.element.style.zIndex, $1.offset) }.map(\.element)
+        guard children.contains(where: { level($0) != 0 }) else { return children }
+        return children.enumerated().map { (level($1), $0, $1) }.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.map(\.2)
+    }
+
+    private static func level(_ e: Element) -> Double {
+        var x = e
+        while x.kind.isTransparent, x.children.count == 1 { x = x.children[0] }
+        return x.style.zIndex
     }
 
     private func below(_ target: Element?, _ e: Element) -> Bool {
@@ -123,12 +130,13 @@ final class Painter {
     }
 
     private func draw(_ e: Element, _ shown: Shown, _ ink: Ink?, _ canvas: Canvas, _ visible: CGRect) {
+        guard !shown.replaced else { return }
         let s = e.style
         var c = canvas
         if !c.rows { shown.forget() }
         c.alpha *= shown.now.tone.x * shown.extra.opacity
         if pressed === e, s.pressOpacity < 1 { c.alpha *= Double(s.pressOpacity) }
-        guard c.alpha > 0.001 else { return }
+        guard c.alpha > 0.001 || canvas.alpha <= 0.001 || shown.animated || motions.awaiting else { return }
         c.t = shown.now.transform(shown.extra).then(canvas.t)
         c.trim = Trim(shown.now.trim)
         let bounds = CGRect(origin: .zero, size: shown.now.size)
@@ -290,6 +298,7 @@ final class Painter {
         content(e, shown, c, bounds, radii, visible)
         if scrolls {
             restless = true
+            shown.roll = (pixel(Double(e.scrollOffset.x)), pixel(Double(e.scrollOffset.y) + stretch.offset(e, at: time)))
             motions.scroll(e, shown)
         }
         let ghosts = motions.ghosts(shown)
@@ -297,7 +306,7 @@ final class Painter {
         func descend(_ c: Canvas, _ visible: CGRect) {
             var inner = c
             inner.trim = nil
-            if scrolls { inner.t = Affine.translation(-pixel(Double(e.scrollOffset.x)), -pixel(Double(e.scrollOffset.y) + stretch.offset(e, at: time))).then(c.t) }
+            if scrolls { inner.t = Affine.translation(-shown.roll.x, -shown.roll.y).then(c.t) }
             inner.rows = scrolls || c.rows
             for child in Self.children(e) { draw(child, inner, visible, in: shown) }
             for ghost in ghosts where ghost.order >= shown.next { draw(ghost.element, inner, visible, in: shown, ghost: true) }
@@ -413,7 +422,8 @@ final class Painter {
 
     #if os(WASI) && !LOOM_RECORD
     private func glass(_ c: Canvas, _ bounds: CGRect, radius: Double, dark: Bool, clear: Bool, tint: Ink?) -> Bool {
-        let area = c.t.bounds(bounds), look = Glass.Look(dark: dark, clear: clear, tint: tint.map { [Double($0.r), Double($0.g), Double($0.b), Double($0.a)] }, radius: radius * c.t.magnitude)
+        guard c.alpha > 0.001 else { return true }
+        let area = c.t.bounds(bounds), look = Glass.Look(dark: dark, clear: clear, tint: tint.map { [Double($0.r), Double($0.g), Double($0.b), Double($0.a)] }, radius: radius * c.t.magnitude, opacity: c.alpha)
         if let recording, recording.takes(.glass(look, area)) { return true }
         restless = true
         return glass(look, area)
@@ -518,7 +528,7 @@ final class Painter {
         case .image where !s.checkmark.isEmpty: tick(e, shown, c, inner)
         case .image: image(e, s.image, c, inner, s.clip ? radii : Radii())
         case .svg:
-            if let vector = s.vector { c.vector(vector, inner, current: palette.ink(e.effectiveForeground, "text"), tint: palette.ink(s.tint)) }
+            if let vector = s.vector { cropped(vector, c, bounds, inner, s.clip ? radii : Radii()) { $0.vector(vector, inner, current: palette.ink(e.effectiveForeground, "text"), tint: palette.ink(s.tint)) } }
         case .media: media(e, c, inner, radii, visible)
         case .divider: divider(e, c, inner)
         case .toggle: toggle(e, shown.now.tone.w, c, bounds)

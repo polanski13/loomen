@@ -15,7 +15,7 @@ final class Screen: LoomRuntimeDelegate {
     private let environment: Environment
     private let type: Typesetter
     private let images: Images
-    private let painter: Painter
+    let painter: Painter
     private(set) var awaited: Double?
     private(set) var painted = 0
     private var background: Ink
@@ -24,6 +24,7 @@ final class Screen: LoomRuntimeDelegate {
     private var updates: [String: Value]
     var insets: (top: Double, bottom: Double)?
     var routesKeys = false
+    var touching = false { didSet { for child in nested.values { child.touching = touching } } }
     private var known: [ObjectIdentifier: Element] = [:]
     private var walked: [Int] = []
     private var given: [String: Value] = [:]
@@ -339,9 +340,9 @@ final class Screen: LoomRuntimeDelegate {
         return p
     }
 
-    private typealias Place = (element: Element, local: CGPoint)
+    typealias Place = (element: Element, local: CGPoint)
 
-    private func trail(_ p: CGPoint) -> [Place] {
+    func trail(_ p: CGPoint) -> [Place] {
         var found: [Place] = []
         _ = hit(runtime.root, p) { e, local in
             found.append((e, local))
@@ -437,7 +438,8 @@ final class Screen: LoomRuntimeDelegate {
         loom_cursor(kinds[name] ?? 0)
     }
 
-    private func hover(_ p: CGPoint?) {
+    private func hover(_ at: CGPoint?) {
+        let p = touching && pressing == nil ? nil : at
         pointer = p
         let trail = p.map(trail) ?? []
         func first(_ match: (Element) -> Bool) -> Place? { trail.first { match($0.element) }.flatMap { isBusy($0.element) ? nil : $0 } }
@@ -458,7 +460,7 @@ final class Screen: LoomRuntimeDelegate {
         loom_host_redraw()
     }
 
-    private func child(_ p: CGPoint) -> Screen? {
+    func child(_ p: CGPoint) -> Screen? {
         guard !nested.isEmpty else { return nil }
         return hit(p) { Self.interactive($0) || self.embeds($0, at: p) }.flatMap { nested[Painter.source($0.element)] }
     }
@@ -468,7 +470,7 @@ final class Screen: LoomRuntimeDelegate {
         return child.claims(child.local(p))
     }
 
-    private func local(_ p: CGPoint) -> CGPoint { placement.inverse?.apply(parent?.placement.apply(p) ?? p) ?? p }
+    func local(_ p: CGPoint) -> CGPoint { placement.inverse?.apply(parent?.placement.apply(p) ?? p) ?? p }
 
     private func blur() {
         painter.selection = nil
@@ -521,6 +523,15 @@ final class Screen: LoomRuntimeDelegate {
         hoveredChild = nil
         scrollRouter.reset()
         hover(nil)
+    }
+
+    func abandon() {
+        if let child = pressedChild { child.abandon() }
+        cancelLongPress()
+        release(at: pressStart)
+        painter.tabs?.cancel(at: clock.now)
+        (pressedChild, painter.pressed, drag, selecting, selectingText) = (nil, nil, nil, false, false)
+        exit()
     }
 
     private func cancelLongPress() {
@@ -739,13 +750,13 @@ final class Screen: LoomRuntimeDelegate {
     }
 
 
-    private func menu(_ p: CGPoint) {
+    func menu(_ p: CGPoint) {
         guard let (e, local) = hit(p, { $0.style.onMenu != nil }), let action = e.style.onMenu else { return }
         runtime.perform(action: action, on: e, arguments: e.style.menuPoint ? [.double(Double(local.x)), .double(Double(local.y)), .double(Double(p.x)), .double(Double(p.y))] : [], directInput: true)
         loom_host_redraw()
     }
 
-    private func rolls(_ p: CGPoint) -> Bool {
+    func rolls(_ p: CGPoint) -> Bool {
         if let child = child(p), child.rolls(child.local(p)) { return true }
         return trail(p).contains { Self.rolls($0.element) }
     }
@@ -754,10 +765,12 @@ final class Screen: LoomRuntimeDelegate {
         e.style.onScroll != nil && !e.style.disabled || e.kind == .scroll && e.maxScrollOffset > 0 || e.kind == .hscroll && e.contentSize.width > e.frame.width
     }
 
-    func scroll(_ p: CGPoint, dx: Double, dy: Double, precise: Bool) {
+    @discardableResult
+    func scroll(_ p: CGPoint, dx: Double, dy: Double, precise: Bool) -> Bool {
         tooltips.dismiss()
         let trail = trail(p)
         if let child = child(p), child.rolls(child.local(p)) || !trail.contains(where: { Self.rolls($0.element) }) { return child.scroll(child.local(p), dx: dx, dy: dy, precise: precise) }
+        let free = trail.contains { $0.element.style.onScroll != nil && !$0.element.style.disabled }
         if let (e, local) = trail.first(where: { $0.element.style.onScroll != nil && !$0.element.style.disabled }), let action = e.style.onScroll {
             runtime.perform(action: action, on: e, arguments: [.double(dx), .double(dy), .string("changed"), .bool(false), .double(Double(local.x)), .double(Double(local.y)), .double(clock.now), .bool(precise), Self.modifiers(0), .bool(false), .string("")])
         }
@@ -789,10 +802,12 @@ final class Screen: LoomRuntimeDelegate {
         }
         slide.stop()
         if precise { painter.stretch.turn(-dy, at: clock.now) }
-        let dy = -painter.stretch.give(-dy, at: clock.now)
+        let asked = dy, dy = -painter.stretch.give(-dy, at: clock.now)
         let result = scrollRouter.route(chain: targets, dx: dx, dy: dy, precise: precise, time: clock.now)
+        var moved = free || asked != dy || !result.steps.isEmpty
         if precise, result.lockedAxis == .vertical, abs(result.unconsumed) > 0.01, let target = targets.last(where: { $0.axis == .vertical && $0.maxOffset > 0 }), let e = elements[target.id] {
             painter.stretch.pull(e, by: result.unconsumed, at: clock.now)
+            moved = moved || !painter.stretch.gesture.spent
         }
         for step in result.steps {
             if let editor, step.targetID == editor.id {
@@ -810,6 +825,7 @@ final class Screen: LoomRuntimeDelegate {
             }
         }
         hover(p)
+        return moved
     }
 
     enum Pinch: UInt32 { case began, changed, ended, cancelled }
