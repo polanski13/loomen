@@ -10,6 +10,7 @@
 <link rel="preload" href="loom.wasm" as="fetch" type="application/wasm" crossorigin>
 <script type="module" src="demo.mjs"></script>
 <body>
+  <div id="first">
   <header>
     <h1>Loomen</h1>
     <p>Loom screens in the browser. One <code>.loom</code> file, the same Swift engine as on a Mac, drawn on a canvas.</p>
@@ -24,6 +25,7 @@
     <div id="stage"><canvas></canvas><p id="wait" role="status" hidden></p></div>
     <p id="about"></p>
   </main>
+  </div>
   <section aria-label="Source of the scene">
     <div><span id="name"></span><button id="copy" type="button">Copy</button></div>
     <pre id="source" tabindex="0"></pre>

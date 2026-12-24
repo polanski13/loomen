@@ -9,6 +9,7 @@ state songs = [
 ]
 state current = 0
 state open = false
+state size = ["width": 0, "height": 720]
 state playing = true
 state place = 0.32
 state liked = [2]
@@ -24,11 +25,11 @@ on key(name) {
     if name == "escape" { withAnimation(0.4) { open = false } }
 }
 
+func gap(tall) = tall < 600 ? 12 : 22
+func side(tall) = max(96, min(280, tall - 244 - 4 * gap(tall)))
+
 component Cover(it, side, round) {
-    ZStack {
-        Circle().fill(hsl(it.hue + 30, 80, 78)).frame(width: side * 0.62, height: side * 0.62).offset(x: side * 0.16, y: side * -0.12)
-        Circle().fill(hsl(it.hue - 14, 62, 36)).frame(width: side * 0.86, height: side * 0.86).offset(x: side * -0.2, y: side * 0.34)
-    }.frame(width: side, height: side).gradient(colors: [hsl(it.hue, 70, 66), hsl(it.hue + 18, 64, 46)], angle: 70).cornerRadius(round).clip()
+    Svg("""<svg viewBox="0 0 100 100"><circle cx="66" cy="38" r="31" fill="#ffffff" fill-opacity="0.45"/><circle cx="30" cy="84" r="43" fill="currentColor"/></svg>""").color(hsl(it.hue - 14, 62, 36)).frame(width: side, height: side).gradient(colors: [hsl(it.hue, 70, 66), hsl(it.hue + 18, 64, 46)], angle: 70).cornerRadius(round).clip()
 }
 
 component Bars() {
@@ -62,25 +63,15 @@ ZStack(alignment: .bottom) {
             }
         }.padding(top: 16, bottom: 96, leading: 8, trailing: 8)
     }.fill()
-    if !open {
-        HStack(spacing: 12) {
-            Cover(it: song, side: 44, round: 10).matchedGeometry("cover")
-            VStack(spacing: 1, alignment: .leading) {
-                Text(song.name).weight(.medium).lineLimit(1)
-                Text(song.by).font(size: 12).color(.secondary).lineLimit(1)
-            }
-            Spacer()
-            Image(playing ? "pause.fill" : "play.fill").frame(width: 36, height: 36).padding(8).onTap { playing = !playing }
-        }.padding(8).glass(radius: 20).margin(12).onTap { withAnimation(0.45) { open = true } }.transition(.fade)
-    }
     if open {
-        VStack(spacing: 22) {
-            HStack { Spacer(); Press(icon: "xmark", size: 14, side: 34).onTap { withAnimation(0.4) { open = false } } }.fillWidth()
-            Cover(it: song, side: 280, round: 24).matchedGeometry("cover")
+        Rect().fill().gradient(colors: [hsl(song.hue, 46, 52), hsl(song.hue + 20, 40, 24)], angle: 90).transition("fade|fade+below")
+        VStack(spacing: gap(size.height)) {
+            HStack { Spacer(); Press(icon: "xmark", size: 14, side: 34).onTap { withAnimation(0.4) { open = false } } }.fillWidth().transition(.fade)
+            Cover(it: song, side: side(size.height), round: 24).matchedGeometry("cover")
             VStack(spacing: 4) {
                 Text(song.name).font(.title).bold()
                 Text(song.by).opacity(0.7)
-            }
+            }.transition(.fade)
             VStack(spacing: 4) {
                 Slider(value: $place).tint(.white)
                 HStack {
@@ -88,13 +79,27 @@ ZStack(alignment: .bottom) {
                     Spacer()
                     Text(clock(song.long)).font(size: 12).monospaced().opacity(0.7)
                 }.fillWidth()
-            }.fillWidth()
+            }.fillWidth().transition(.fade)
             HStack(spacing: 18) {
                 Press(icon: "backward.fill", size: 22, side: 56).onTap { step(-1) }
                 Press(icon: playing ? "pause.fill" : "play.fill", size: 28, side: 72).onTap { playing = !playing }
                 Press(icon: "forward.fill", size: 22, side: 56).onTap { step(1) }
-            }
+            }.transition(.fade)
             Spacer()
-        }.padding(20).fill().gradient(colors: [hsl(song.hue, 46, 52), hsl(song.hue + 20, 40, 24)], angle: 90).color(.white).transition(.fade)
+        }.padding(20).fill().color(.white).transition("none|fade")
     }
-}.fill().background(.background)
+    if !open {
+        ZStack {
+            Rect().fillWidth().frame(height: 60).glass(radius: 20).transition(.fade)
+            HStack(spacing: 12) {
+                Cover(it: song, side: 44, round: 10).matchedGeometry("cover")
+                VStack(spacing: 1, alignment: .leading) {
+                    Text(song.name).weight(.medium).lineLimit(1)
+                    Text(song.by).font(size: 12).color(.secondary).lineLimit(1)
+                }.transition(.fade)
+                Spacer()
+                Image(playing ? "pause.fill" : "play.fill").frame(width: 36, height: 36).padding(8).onTap { playing = !playing }.transition(.fade)
+            }.padding(8)
+        }.margin(12).onTap { withAnimation(0.45) { open = true } }.transition("none|fade")
+    }
+}.fill().background(.background).geometry($size)

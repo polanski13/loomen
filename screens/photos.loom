@@ -5,11 +5,12 @@ state tab = 0
 state selecting = false
 state selected = []
 state viewing = 0
+state last = 0
 state size = ["width": 0, "height": 0]
 
 func toggle(id) { selected = contains(selected, id) ? filter(selected, x => x != id) : selected + [id] }
-func open(id) { withAnimation(0.3) { viewing = id } }
-func step(by) { viewing = clamp(viewing + by, 1, count(items)) }
+func open(id) { last = id; withAnimation(0.3) { viewing = id } }
+func step(by) { viewing = clamp(viewing + by, 1, count(items)); last = viewing }
 func columns(width) = width >= 800 ? 5 : (width >= 500 ? 4 : 3)
 
 on key(name) {
@@ -20,11 +21,8 @@ on key(name) {
 
 component Tile(it) {
     ZStack(alignment: .topTrailing) {
-        if viewing != it.id {
-            Rect().fill(hsl(it.hue, 45, 62)).frame(width: "100%").aspect(1).matchedGeometry("media-\(it.id)")
-        } else {
-            Rect().fill(.surface).frame(width: "100%").aspect(1)
-        }
+        Rect().fill(.surface).frame(width: "100%").aspect(1)
+        if viewing != it.id { Rect().fill(hsl(it.hue, 45, 62)).frame(width: "100%").aspect(1).matchedGeometry("media-\(it.id)") }
         if it.video {
             VStack { Spacer(); Text(it.duration).font(.caption).bold().color(.white).padding(h: 5, v: 1).background(.black, opacity: 0.5).cornerRadius(6).margin(4) }.fillWidth().fillHeight().alignment(.leading)
         }
@@ -34,7 +32,7 @@ component Tile(it) {
                 if contains(selected, it.id) { Image("checkmark").color(.white).frame(width: 10, height: 10) }
             }.frame(width: 22, height: 22).margin(6)
         }
-    }.onTap { if selecting { toggle(it.id) } else { open(it.id) } }.accessibilityLabel(it.video ? "Video \(it.id)" : "Photo \(it.id)").id("tile-\(it.id)")
+    }.onTap { if selecting { toggle(it.id) } else { open(it.id) } }.accessibilityLabel(it.video ? "Video \(it.id)" : "Photo \(it.id)").zIndex(last == it.id ? 1 : 0).id("tile-\(it.id)")
 }
 
 ZStack {
@@ -77,23 +75,21 @@ ZStack {
         }
     }.background(.groupedBackground)
     if viewing != 0 {
-        ZStack {
-            Rect().fill(.black).fillWidth().fillHeight()
-            Rect().fill(hsl(first(filter(items, it => it.id == viewing)).hue, 45, 62)).frame(width: "100%").aspect(1).matchedGeometry("media-\(viewing)").id("viewer-media")
-            VStack {
-                HStack {
-                    Button { Image("xmark").color(.white) }.onTap { withAnimation(0.3) { viewing = 0 } }.background(.clear).accessibilityLabel("Close").id("viewer-close")
-                    Spacer()
-                    Text("\(viewing) of \(count(items))").color(.white).id("viewer-title")
-                    Spacer()
-                }.padding(12)
+        Rect().fill(.black).fillWidth().fillHeight().transition("fade|none").id("viewer")
+        Rect().fill(hsl(first(filter(items, it => it.id == viewing)).hue, 45, 62)).frame(width: "100%").aspect(1).matchedGeometry("media-\(viewing)").id("viewer-media")
+        VStack {
+            HStack {
+                Button { Image("xmark").color(.white) }.onTap { withAnimation(0.3) { viewing = 0 } }.background(.clear).accessibilityLabel("Close").id("viewer-close")
                 Spacer()
-                HStack {
-                    Button { Image("chevron.left").color(.white) }.onTap { step(-1) }.background(.clear).accessibilityLabel("Previous").id("viewer-previous")
-                    Spacer()
-                    Button { Image("chevron.right").color(.white) }.onTap { step(1) }.background(.clear).accessibilityLabel("Next").id("viewer-next")
-                }.padding(12)
-            }
-        }.fillWidth().fillHeight().transition(.fade).id("viewer")
+                Text("\(viewing) of \(count(items))").color(.white).id("viewer-title")
+                Spacer()
+            }.padding(12)
+            Spacer()
+            HStack {
+                Button { Image("chevron.left").color(.white) }.onTap { step(-1) }.background(.clear).accessibilityLabel("Previous").id("viewer-previous")
+                Spacer()
+                Button { Image("chevron.right").color(.white) }.onTap { step(1) }.background(.clear).accessibilityLabel("Next").id("viewer-next")
+            }.padding(12)
+        }.transition(.fade)
     }
 }

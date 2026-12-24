@@ -1,3 +1,6 @@
+import { fingers } from './touch.mjs';
+import { typing } from './typing.mjs';
+
 const apple = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform ?? ''), none = 0xffffffff;
 const names = { Enter: 'enter', Backspace: 'backspace', Delete: 'delete', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end', Tab: 'tab', Escape: 'escape', PageUp: 'pageup', PageDown: 'pagedown' };
 const held = event => event.shiftKey | event.ctrlKey << 1 | event.altKey << 2 | event.metaKey << 3 | (apple ? event.metaKey : event.ctrlKey) << 4 | event.repeat << 5;
@@ -11,15 +14,44 @@ export const glide = (left, seconds) => {
 };
 
 export const listen = (canvas, send, keyboard, target = canvas, quiet = false) => {
-  const stop = new AbortController(), entry = document.createElement('textarea'), { signal } = stop;
+  const stop = new AbortController(), entry = document.createElement('textarea'), typed = typing(), { signal } = stop;
   let session = 0, composing = false;
   const mouse = (kind, event, button, clicks) => {
     const box = canvas.getBoundingClientRect();
     send('', api => api.loom_web_mouse(kind, event.clientX - box.left, event.clientY - box.top, button, clicks, held(event)));
   };
   const on = (target, name, act, options) => target.addEventListener(name, act, { signal, ...options });
-  let clicks = 0, last = { time: 0, x: 0, y: 0 };
+  const place = event => {
+    const box = canvas.getBoundingClientRect();
+    return [event.pointerId, event.clientX - box.left, event.clientY - box.top, event.timeStamp];
+  };
+  const finger = fingers({
+    touch: (kind, x, y, dx, dy) => send('', api => api.loom_web_touch(kind, x, y, dx, dy)) ?? 0,
+    mouse: (kind, { x, y }, clicks) => send('', api => api.loom_web_mouse(kind, x, y, kind ? 0 : 1, clicks, 0)),
+    later: (act, ms) => {
+      const timer = setTimeout(act, ms);
+      return () => clearTimeout(timer);
+    },
+    frame: act => requestAnimationFrame(now => signal.aborted || act(now)),
+  });
+  let clicks = 0, last = { time: 0, x: 0, y: 0 }, tapped = false;
+  const touched = event => event.pointerType === 'touch';
+  on(target, 'touchmove', event => {
+    const [touch] = event.touches, box = canvas.getBoundingClientRect();
+    if (event.cancelable && finger.claims(touch.clientX - box.left, touch.clientY - box.top)) event.preventDefault();
+  }, { passive: false });
+  on(target, 'touchend', event => { if (tapped && event.cancelable) event.preventDefault(); }, { passive: false });
+  on(target, 'pointercancel', event => { if (touched(event)) finger.cancel(event.pointerId); });
+  const wipe = () => {
+    entry.value = '';
+    typed.clear();
+  };
   on(target, 'pointerdown', event => {
+    if (!composing) wipe();
+    if (touched(event)) {
+      tapped = false;
+      return void finger.down(...place(event));
+    }
     const near = event.timeStamp - last.time < 400 && Math.hypot(event.clientX - last.x, event.clientY - last.y) < 5;
     clicks = near ? clicks + 1 : 1;
     last = { time: event.timeStamp, x: event.clientX, y: event.clientY };
@@ -28,9 +60,14 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
     mouse(1, event, buttons[event.button] ?? 3, clicks);
     if (session) entry.focus({ preventScroll: true }); else if (!quiet) canvas.focus({ preventScroll: true });
   });
-  on(target, 'pointermove', event => mouse(0, event, event.buttons & 1, 0));
-  on(target, 'pointerup', event => mouse(2, event, buttons[event.button] ?? 3, clicks));
-  on(target, 'pointerleave', event => mouse(3, event, 0, 0));
+  on(target, 'pointermove', event => touched(event) ? finger.move(...place(event)) : mouse(0, event, event.buttons & 1, 0));
+  on(target, 'pointerup', event => {
+    if (!touched(event)) return mouse(2, event, buttons[event.button] ?? 3, clicks);
+    tapped = finger.up(...place(event));
+    if (!tapped) return;
+    if (session) entry.focus({ preventScroll: true }); else if (!quiet) canvas.focus({ preventScroll: true });
+  });
+  on(target, 'pointerleave', event => { if (!touched(event)) mouse(3, event, 0, 0); });
   on(target, 'contextmenu', event => event.preventDefault());
   const scroll = (x, y, dx, dy, precise) => send('', api => api.loom_web_scroll(x, y, -dx, -dy, precise));
   let rolling = null;
@@ -59,6 +96,7 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
     const name = names[event.key] ?? (event.key === ' ' && event.target === canvas ? 'space' : command && 'acxz'.includes(letter) ? letter : null);
     if (!name) return;
     event.preventDefault();
+    typed.settle();
     send(name, api => api.loom_web_key(held(event)));
   };
   on(canvas, 'keydown', key);
@@ -67,24 +105,25 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
   on(entry, 'compositionupdate', event => send(event.data, api => api.loom_web_edit(1, session, event.data.length, event.data.length)));
   on(entry, 'compositionend', event => {
     composing = false;
-    entry.value = '';
+    wipe();
     send(event.data, api => api.loom_web_edit(0, session, none, none));
   });
   on(entry, 'input', event => {
     if (composing || event.isComposing) return;
-    const text = entry.value;
-    entry.value = '';
+    const { back, text } = typed.take(entry.value, entry.selectionEnd);
+    for (let count = 0; count < back; count++) send('backspace', api => api.loom_web_key(0));
     if (text) send(text, api => api.loom_web_edit(0, session, none, none));
   });
   canvas.tabIndex = 0;
-  entry.setAttribute('aria-hidden', 'true');
-  entry.style.cssText = 'position:absolute;opacity:0;border:0;padding:0;resize:none;outline:0;pointer-events:none;width:1px;height:1em';
+  for (const [name, value] of [['aria-hidden', 'true'], ['autocapitalize', 'off'], ['autocorrect', 'off'], ['autocomplete', 'off'], ['spellcheck', 'false']]) entry.setAttribute(name, value);
+  entry.style.cssText = 'position:absolute;opacity:0;border:0;padding:0;resize:none;outline:0;overflow:hidden;white-space:pre;pointer-events:none;width:1px;height:1em;font-size:16px';
   canvas.after(entry);
   on(canvas, 'focus', () => session && entry.focus({ preventScroll: true }));
   keyboard.show = ({ session: next, frame: [x, y] }) => {
     [entry.style.left, entry.style.top] = [`${canvas.offsetLeft + x}px`, `${canvas.offsetTop + y}px`];
     if (next === session) return;
     session = next;
+    wipe();
     if (session) entry.focus({ preventScroll: true }); else if (document.activeElement === entry) canvas.focus({ preventScroll: true });
   };
   keyboard.type = text => {
@@ -95,6 +134,7 @@ export const listen = (canvas, send, keyboard, target = canvas, quiet = false) =
   };
   return () => {
     stop.abort();
+    finger.stop();
     entry.remove();
   };
 };
